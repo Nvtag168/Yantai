@@ -1,0 +1,27 @@
+# Gradle / Kotlin 编译缓存与产物
+.gradle/
+.kotlin/
+build/
+app/build/
+**/build/
+
+# 本机 SDK 路径，换台机器就不一样
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 我的截图/临时物（只忽略项目根目录的，res 里的图标资源要保留）
+/*.png
+shots/
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# release 目录（打包产物，需要的话单独放）
+release/
+
+# 注意：debug.keystore 要保留（编译 debug 包要用），不忽略

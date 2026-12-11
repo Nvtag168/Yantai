@@ -1,0 +1,247 @@
+package com.ren.yantai
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+
+/**
+ * 速记页（v11.27 第 06 屏）
+ *
+ * 一屏三块：墨卡里竖排两个词 + 朱印「抽」；速记的碎片；
+ * 抽签记录。整页只有一个朱红，就是那枚印。
+ */
+@Composable
+fun SnipScreen(
+    store: Store,
+    draws: DrawStore,
+    version: Int,
+    onChanged: () -> Unit,
+    onSavePoem: (String, String, String) -> Unit
+) {
+    var pair by remember { mutableStateOf(Words.drawTwo()) }
+    var poem by remember { mutableStateOf("") }
+    var adding by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf("") }
+    var tag by remember { mutableStateOf(Tags.all.first()) }
+    var round by remember { mutableIntStateOf(0) }
+
+    val snips = remember(version) { store.all() }
+    val todayN = remember(version) { snips.count { isToday(it.time) } }
+    val total = remember(version) { store.count() }
+    val records = remember(version) { draws.all().take(4) }
+    val drawN = remember(version) { draws.todayCount() }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
+    ) {
+        Spacer(Modifier.height(12.dp))
+
+        // ── 墨卡：竖排双词 + 朱印
+        InkCard(Modifier.fallingIn(0)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Text(chineseDate(), fontSize = 14.5.sp, fontFamily = T.serif, color = T.inkBig)
+                Text("今天 $todayN 条 · 共 $total 条", fontSize = Ty.bodyS, color = T.inkMute)
+            }
+            Spacer(Modifier.height(10.dp))
+
+            // 竖排双词：字从右往左立起来
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.Top
+            ) {
+                // 右边的词先出现，所以从右往左排
+                WordFlip(pair.first, round, 0)
+                Spacer(Modifier.width(22.dp))
+                WordFlip(pair.second, round, 1)
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DrawSeal("抽", 56.dp) {
+                    pair = Words.drawTwo()
+                    poem = ""
+                    round++
+                    draws.add(pair.first, pair.second)
+                    onChanged()
+                }
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    "意象抽签机 · 今天第 ${drawN + 1} 次\n抽签只负责把两个词放一起",
+                    fontSize = 12.sp, color = T.inkMute, lineHeight = 20.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // ── 速记
+        PaperCard(Modifier.fallingIn(1)) {
+            BlockTitle("速记", "今天 $todayN 条")
+            Spacer(Modifier.height(4.dp))
+            if (snips.isEmpty()) {
+                Text("还没有碎片。点下面「记一条」写第一句。", fontSize = Ty.body, color = T.mut)
+            } else {
+                snips.take(4).forEachIndexed { i, s ->
+                    NoteLine(s.text, "${timeLabel(s.time)} · ${s.tag}", last = i == snips.take(4).lastIndex)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // ── 抽签记录
+        PaperCard(Modifier.fallingIn(2)) {
+            BlockTitle("抽签记录", "${records.size} 组词")
+            Spacer(Modifier.height(2.dp))
+            if (records.isEmpty()) {
+                Text("还没抽过签，点上面的朱印抽一组。", fontSize = Ty.body, color = T.mut)
+            } else {
+                records.forEachIndexed { i, r ->
+                    RowLine(
+                        left = "${r.a} × ${r.b} · " + if (r.written) "写成了 ${r.lines} 行" else "还没动",
+                        right = if (r.written) "${shortDate(r.time)} 已写" else "${shortDate(r.time)} 搁着",
+                        last = i == records.lastIndex
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // ── 写诗的地方（抽到词之后）
+        if (poem.isNotEmpty() || round > 0) {
+            PaperCard(Modifier.fallingIn(3)) {
+                BlockTitle("写几句", "${pair.first} × ${pair.second}")
+                Spacer(Modifier.height(10.dp))
+                PaperField(
+                    value = poem,
+                    onChange = { poem = it },
+                    placeholder = "把这两个词放进去，随便写",
+                    minHeight = 96.dp,
+                    singleLine = false
+                )
+                Spacer(Modifier.height(12.dp))
+                PButton("存进停车场", enabled = poem.isNotBlank()) {
+                    val lines = poem.trim().lines().size
+                    onSavePoem(pair.first, pair.second, poem.trim())
+                    draws.markWritten(pair.first, pair.second, lines)
+                    poem = ""
+                    onChanged()
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+
+        // ── 记一条
+        if (adding) {
+            PaperCard(Modifier.fallingIn(0)) {
+                BlockTitle("记一条")
+                Spacer(Modifier.height(10.dp))
+                PaperField(
+                    value = draft,
+                    onChange = { draft = it },
+                    placeholder = "想到什么就写下来",
+                    minHeight = 60.dp,
+                    singleLine = false
+                )
+                Spacer(Modifier.height(10.dp))
+                Row {
+                    Tags.all.forEach { t ->
+                        Box(Modifier.padding(end = 6.dp)) {
+                            Tag(t, accent = t == tag, square = true)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row {
+                    Box(Modifier.weight(1f)) {
+                        GhostButton("收起") { adding = false }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f)) {
+                        PButton("存下", enabled = draft.isNotBlank()) {
+                            store.add(draft, tag)
+                            draft = ""
+                            adding = false
+                            onChanged()
+                        }
+                    }
+                }
+            }
+        } else {
+            PButton("＋ 记一条", modifier = Modifier.fallingIn(4)) { adding = true }
+        }
+
+        Spacer(Modifier.height(110.dp))
+    }
+}
+
+/** 朱印按钮：按一下抽一组 */
+@Composable
+private fun DrawSeal(text: String, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    Box(
+        Modifier.size(size).graphicsLayer { rotationZ = -3f }
+            .clip(RoundedCornerShape(3.dp))
+            .background(T.seal)
+            .pressClickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text, fontSize = 24.sp, fontWeight = FontWeight.Bold,
+            fontFamily = T.serif, color = T.sealText
+        )
+    }
+}
+
+/** 竖排的一个词：翻面开出来 */
+@Composable
+private fun WordFlip(word: String, round: Int, index: Int) {
+    val flip = remember { Animatable(90f) }
+    LaunchedEffect(round, index, word) {
+        flip.snapTo(90f)
+        kotlinx.coroutines.delay(index * 130L)
+        flip.animateTo(0f, tween(420, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
+    }
+    Box(
+        Modifier.graphicsLayer {
+            rotationY = flip.value
+            cameraDistance = 12f * density
+        }
+    ) {
+        VerticalText(word, 54.sp, T.inkBig, FontWeight.SemiBold, gap = 0.dp)
+    }
+}
+
+fun isToday(ms: Long): Boolean {
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = ms }
+    val now = java.util.Calendar.getInstance()
+    return c.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR) &&
+        c.get(java.util.Calendar.DAY_OF_YEAR) == now.get(java.util.Calendar.DAY_OF_YEAR)
+}
+
+fun shortDate(ms: Long): String =
+    java.text.SimpleDateFormat("MM.dd", java.util.Locale.CHINA).format(java.util.Date(ms))
+
+fun chineseDate(): String =
+    java.text.SimpleDateFormat("M月d日", java.util.Locale.CHINA).format(java.util.Date())
