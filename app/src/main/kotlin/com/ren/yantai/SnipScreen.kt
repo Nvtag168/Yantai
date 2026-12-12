@@ -50,7 +50,7 @@ fun SnipScreen(
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
     ) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(26.dp))
 
         // ── 墨卡：竖排双词 + 朱印
         InkCard(Modifier.fallingIn(0)) {

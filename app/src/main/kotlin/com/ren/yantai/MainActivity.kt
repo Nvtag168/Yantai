@@ -154,7 +154,7 @@ private fun NavCapsule(current: Int, modifier: Modifier, onPick: (Int) -> Unit) 
                 label = "navScale$i"
             )
             Row(
-                Modifier.then(if (on) Modifier.weight(1.3f) else Modifier.weight(1f))
+                Modifier.then(if (on) Modifier.weight(1.45f) else Modifier.weight(1f))
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(25.dp))
                     .background(if (on) T.ac else Color.Transparent)

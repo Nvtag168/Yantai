@@ -77,7 +77,7 @@ fun MeScreen(
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
         ) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(26.dp))
 
             Row(
                 Modifier.fillMaxWidth().fallingIn(0),
@@ -364,7 +364,7 @@ fun MeScreen(
 @Composable
 private fun StatCell(value: String, label: String, modifier: Modifier = Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(T.rIn))
+        modifier.height(92.dp).clip(RoundedCornerShape(T.rIn))
             .background(T.card)
             .border(1.dp, T.cline, RoundedCornerShape(T.rIn))
             .padding(14.dp)

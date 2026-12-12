@@ -60,7 +60,7 @@ fun MaterialScreen(
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
     ) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(26.dp))
         PageTitle("素材", "别人的句子、自己的梦、旧收藏，轮流回来。", Modifier.fallingIn(0))
 
         Spacer(Modifier.height(14.dp))

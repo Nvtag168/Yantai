@@ -17,7 +17,7 @@ object T {
     val paperTop = Color(0xFFEBE3CC)
     val card = Color(0xFFF5EEDB)      // rgba(253,249,238,.78)
     val cardSolid = Color(0xFFFDF9EE)
-    val cline = Color(0xFFD8CDAF)
+    val cline = Color(0xFFCEC0A0)
     val navbg = Color(0xFFF4EDD9)
 
     // 墨与字

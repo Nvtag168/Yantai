@@ -43,7 +43,7 @@ fun CiteScreen(
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
     ) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(26.dp))
         PageTitle("引文", "写下来的句子，得说得清是从哪儿来的。", Modifier.fallingIn(0))
 
         Spacer(Modifier.height(14.dp))

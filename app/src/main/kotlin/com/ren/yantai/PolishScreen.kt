@@ -61,7 +61,7 @@ fun PolishScreen(
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
     ) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(26.dp))
         PageTitle("打磨", "是提醒，不是禁令。", Modifier.fallingIn(0))
 
         Spacer(Modifier.height(14.dp))
