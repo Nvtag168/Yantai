@@ -37,9 +37,8 @@ fun Modifier.fallingIn(index: Int): Modifier = composed {
         y.animateTo(0f, tween(durationMillis = 340, easing = DropEasing))
     }
     graphicsLayer {
-        scaleX = 1f - y.value * 0.02f
-        scaleY = 1f - y.value * 0.02f
-        alpha = 1f - y.value * 0.15f
+        scaleX = 1f - y.value * 0.01f
+        scaleY = 1f - y.value * 0.01f
     }
 }
 
