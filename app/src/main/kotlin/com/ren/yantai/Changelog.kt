@@ -4,7 +4,7 @@ package com.ren.yantai
  * 更新日志：每发一版，在最前面加一条。写人话，不写实现。
  */
 
-const val CURRENT_VERSION = "v1.4.1.1"
+const val CURRENT_VERSION = "v1.4.1.2"
 
 data class Release(
     val version: String,
@@ -13,6 +13,11 @@ data class Release(
 )
 
 val RELEASES: List<Release> = listOf(
+    Release(
+        "v1.4.1.2", "12-13", listOf(
+            "设置页说明缩短；更新日志只显示最新一版，以前的整个折叠成一行"
+        )
+    ),
     Release(
         "v1.4.1.1", "12-13", listOf(
             "设置页整理：功能、数据、示例、日志分开摆；更新日志只展开最新一版，旧的折叠点开看"

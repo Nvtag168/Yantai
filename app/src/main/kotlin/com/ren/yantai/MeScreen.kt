@@ -282,7 +282,7 @@ fun MeScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text("摇一摇速记", fontSize = Ty.body, color = T.ink2)
                                     Spacer(Modifier.height(3.dp))
-                                    Text("在任何应用里摇一摇，弹出速记悬浮窗。有的应用里不弹，多半是系统拦了后台弹出：点下面按钮进应用设置，把「后台弹出界面」和「自启动」打开", fontSize = Ty.note, color = T.faint, lineHeight = 17.sp)
+                                    Text("在别的 App 里摇一摇，弹出速记窗", fontSize = Ty.note, color = T.faint, lineHeight = 17.sp)
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Switch(shakeOn) {
@@ -302,7 +302,7 @@ fun MeScreen(
                                     onShakeToggle(!shakeOn)
                                 }
                             }
-                            GhostButton("打开砚台的系统设置（后台弹出/自启动）") {
+                            GhostButton("不弹？去开后台弹出和自启动") {
                                 val intent = android.content.Intent(
                                     android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                     android.net.Uri.parse("package:" + ctx.packageName)
@@ -315,7 +315,7 @@ fun MeScreen(
                             Text("微信读书", fontSize = Ty.body, color = T.ink2)
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                "填上 Key，引文和素材就能导入你在微信读书的划线和笔记。Key 在微信读书 App「我 → 设置 → 微信读书 Skill」里复制，只存这台手机，不上传。书架、阅读统计那些跟写作没关系，不接。",
+                                "填 Key 后能导入划线和笔记。Key 在微信读书「我 → 设置 → 微信读书 Skill」里复制，只存本机。",
                                 fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
                             )
                             Spacer(Modifier.height(8.dp))
@@ -331,7 +331,7 @@ fun MeScreen(
                             Text("抽灵感词库", fontSize = Ty.body, color = T.ink2)
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                "你加的词会进「我的词」来源，在速记页抽灵感那里切换。",
+                                "加的词进「我的词」，在速记页切换来源。",
                                 fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
                             )
                             Spacer(Modifier.height(8.dp))
@@ -459,7 +459,20 @@ fun MeScreen(
                             BlockTitle("更新日志", CURRENT_VERSION)
                             Spacer(Modifier.height(12.dp))
                             var openRel by remember { mutableStateOf<String?>(null) }
+                            var showOld by remember { mutableStateOf(false) }
                             RELEASES.forEachIndexed { i, rel ->
+                                if (i == 1) {
+                                    Box(Modifier.fillMaxWidth().pressClickable { showOld = !showOld }) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("以前的版本（${RELEASES.size - 1} 版）", fontSize = Ty.note, color = T.mut)
+                                            Text(if (showOld) "收起" else "展开", fontSize = Ty.note, color = T.faint)
+                                        }
+                                    }
+                                }
+                                if (i == 0 || showOld) {
                                 if (i > 0) {
                                     Box(Modifier.fillMaxWidth().height(1.dp).background(T.rowLine))
                                     Spacer(Modifier.height(10.dp))
@@ -497,6 +510,7 @@ fun MeScreen(
                                     }
                                 }
                                 Spacer(Modifier.height(10.dp))
+                                }
                             }
                             Box(Modifier.fillMaxWidth().height(1.dp).background(T.rowLine))
                                     Spacer(Modifier.height(12.dp))
