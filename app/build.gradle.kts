@@ -12,8 +12,8 @@ android {
         applicationId = "com.ren.yantai"
         minSdk = 26
         targetSdk = 36
-        versionCode = 171
-        versionName = "v1.4.0.1"
+        versionCode = 180
+        versionName = "v1.4.1.0"
     }
 
 

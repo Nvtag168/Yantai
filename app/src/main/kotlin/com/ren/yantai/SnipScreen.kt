@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -29,13 +30,17 @@ import kotlinx.coroutines.launch
 @Composable
 fun SnipScreen(
     store: Store,
+    lines: LineStore,
     draws: DrawStore,
     version: Int,
     shakeSignal: Int,
     onChanged: () -> Unit,
     onSavePoem: (String, String, String) -> Unit
 ) {
-    var pair by remember { mutableStateOf(Words.drawTwo()) }
+    val ctx = LocalContext.current
+    var source by remember { mutableStateOf(WordPool.source(ctx)) }
+    fun sentenceTexts() = store.all().map { it.text } + lines.all().map { it.text }
+    var pair by remember { mutableStateOf(WordPool.draw(ctx, sentenceTexts())) }
     var poem by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
@@ -91,7 +96,7 @@ fun SnipScreen(
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DrawSeal("抽", 56.dp) {
-                    pair = Words.drawTwo()
+                    pair = WordPool.draw(ctx, sentenceTexts())
                     poem = ""
                     round++
                     draws.add(pair.first, pair.second)
@@ -102,6 +107,31 @@ fun SnipScreen(
                     "抽灵感 · 今天已抽 $drawN 次\n点印再抽，只负责把两个词放一起",
                     fontSize = 12.sp, color = T.inkMute, lineHeight = 20.sp
                 )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row {
+                listOf(
+                    WordPool.BUILTIN to "内置词", WordPool.MINE to "我的词",
+                    WordPool.SENTENCES to "我的句子"
+                ).forEach { (key, label) ->
+                    Box(Modifier.pressClickable {
+                        source = key
+                        WordPool.setSource(ctx, key)
+                        pair = WordPool.draw(ctx, sentenceTexts())
+                        round++
+                    }) {
+                        Tag(label, accent = source == key, ink = true)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+            }
+            if (source == WordPool.MINE && WordPool.customWords(ctx).isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("我的词还是空的，先抽内置的。去「我的」齿轮里加词。", fontSize = 12.sp, color = T.inkMute)
+            }
+            if (source == WordPool.SENTENCES && WordPool.wordsFromSentences(sentenceTexts()).isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("你的句子还太少，挑不出词，先抽内置的。多写几条再来。", fontSize = 12.sp, color = T.inkMute)
             }
         }
 

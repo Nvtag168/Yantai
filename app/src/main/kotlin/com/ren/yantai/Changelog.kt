@@ -4,7 +4,7 @@ package com.ren.yantai
  * 更新日志：每发一版，在最前面加一条。写人话，不写实现。
  */
 
-const val CURRENT_VERSION = "v1.4.0.1"
+const val CURRENT_VERSION = "v1.4.1.0"
 
 data class Release(
     val version: String,
@@ -13,6 +13,11 @@ data class Release(
 )
 
 val RELEASES: List<Release> = listOf(
+    Release(
+        "v1.4.1.0", "12-13", listOf(
+            "抽灵感词库能设置了：内置词、我的词、我的句子三个来源可切，齿轮里加词删词"
+        )
+    ),
     Release(
         "v1.4.0.1", "12-13", listOf(
             "这一年的字不再统计标点；字墙改成墨字大小排布，最常写的字盖成一方红印",

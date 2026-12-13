@@ -148,7 +148,7 @@ fun YantaiApp() {
         Box(Modifier.fillMaxSize()) {
             when (tab) {
                 0 -> key("snip") {
-                    SnipScreen(store, draws, version, shakeSignal, { version++ }) { a, b, poem ->
+                    SnipScreen(store, lines, draws, version, shakeSignal, { version++ }) { a, b, poem ->
                         store.add("【$a/$b】$poem", "句子")
                         version++
                     }

@@ -323,6 +323,45 @@ fun MeScreen(
                                 onChange = { wereadKey = it; WeRead.setKey(ctx, it) },
                                 placeholder = "wrk- 开头的 Key"
                             )
+                            Spacer(Modifier.height(14.dp))
+                            Text("抽灵感词库", fontSize = Ty.body, color = T.ink2)
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                "你加的词会进「我的词」来源，在速记页抽灵感那里切换。",
+                                fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            var wordDraft by remember { mutableStateOf("") }
+                            var customWords by remember { mutableStateOf(WordPool.customWords(ctx)) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    PaperField(
+                                        value = wordDraft,
+                                        onChange = { wordDraft = it },
+                                        placeholder = "加一个词，比如：天台"
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Box(Modifier.width(76.dp)) {
+                                    PButton("加上", enabled = wordDraft.isNotBlank()) {
+                                        WordPool.addCustom(ctx, wordDraft)
+                                        wordDraft = ""
+                                        customWords = WordPool.customWords(ctx)
+                                    }
+                                }
+                            }
+                            if (customWords.isNotEmpty()) {
+                                Spacer(Modifier.height(10.dp))
+                                customWords.forEachIndexed { i, w ->
+                                    Box(Modifier.pressClickable {
+                                        WordPool.removeCustom(ctx, w)
+                                        customWords = WordPool.customWords(ctx)
+                                        toast = "删了「$w」"
+                                    }) {
+                                        RowLine(left = w, right = "点删", last = i == customWords.lastIndex)
+                                    }
+                                }
+                            }
                             Spacer(Modifier.height(10.dp))
                             Text(
                                 "速记、句子、梦、待读和引文都只存这台手机。导出会把它们拼成一段文字复制到剪贴板，你可以粘到任何地方留底。",
