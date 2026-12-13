@@ -114,31 +114,46 @@ fun YantaiApp() {
     var version by remember { mutableIntStateOf(0) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var shakeSignal by remember { mutableIntStateOf(0) }
+    val prefs = remember { ctx.getSharedPreferences("yantai_prefs", Context.MODE_PRIVATE) }
+    var shakeOn by remember { mutableStateOf(prefs.getBoolean("shake_snip", true)) }
     val haptic = LocalHapticFeedback.current
 
-    // 甩一甩速记：甩手机直接跳到速记页并打开「记一条」
-    DisposableEffect(Unit) {
-        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        var lastShake = 0L
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(e: SensorEvent) {
-                val x = e.values[0] / SensorManager.GRAVITY_EARTH
-                val y = e.values[1] / SensorManager.GRAVITY_EARTH
-                val z = e.values[2] / SensorManager.GRAVITY_EARTH
-                val g = kotlin.math.sqrt(x * x + y * y + z * z)
-                val now = System.currentTimeMillis()
-                if (g > 1.9f && now - lastShake > 1200) {
-                    lastShake = now
-                    tab = 0
-                    shakeSignal++
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    // 甩一甩速记：甩手机直接跳到速记页并打开「记一条」。
+    // 加速度传感器是普通传感器，系统不要求申请权限；开关在「我的」齿轮里。
+    DisposableEffect(shakeOn) {
+        if (!shakeOn) {
+            onDispose { }
+        } else {
+            val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            var lastShake = 0L
+            val hits = ArrayDeque<Long>()
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(e: SensorEvent) {
+                    val mag = kotlin.math.sqrt(
+                        e.values[0] * e.values[0] +
+                            e.values[1] * e.values[1] +
+                            e.values[2] * e.values[2]
+                    )
+                    val now = System.currentTimeMillis()
+                    // 一次甩动会连续产生几个高加速度采样，攒够 3 个才算，避免走路误触
+                    if (mag > 13.5f) {
+                        hits.addLast(now)
+                        while (hits.isNotEmpty() && now - hits.first() > 600) hits.removeFirst()
+                        if (hits.size >= 3 && now - lastShake > 1500) {
+                            lastShake = now
+                            hits.clear()
+                            tab = 0
+                            shakeSignal++
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    }
                 }
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
             }
-            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+            if (accel != null) sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_GAME)
+            onDispose { sm.unregisterListener(listener) }
         }
-        if (accel != null) sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_GAME)
-        onDispose { sm.unregisterListener(listener) }
     }
 
     Box(Modifier.fillMaxSize().background(T.paper)) {
@@ -161,7 +176,10 @@ fun YantaiApp() {
                     CiteScreen(cites, lines, version) { version++ }
                 }
                 else -> key("me") {
-                    MeScreen(store, lines, dreams, keeps, cites, draws, mines, version) { version++ }
+                    MeScreen(store, lines, dreams, keeps, cites, draws, mines, version, shakeOn, { on ->
+                        shakeOn = on
+                        prefs.edit().putBoolean("shake_snip", on).apply()
+                    }) { version++ }
                 }
             }
         }

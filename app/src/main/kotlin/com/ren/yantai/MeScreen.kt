@@ -38,6 +38,8 @@ fun MeScreen(
     draws: DrawStore,
     mines: MineStore,
     version: Int,
+    shakeOn: Boolean,
+    onShakeToggle: (Boolean) -> Unit,
     onChanged: () -> Unit
 ) {
     var sheet by remember { mutableStateOf(false) }
@@ -254,7 +256,21 @@ fun MeScreen(
 
                         PaperCard {
                             BlockTitle("数据")
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("甩一甩速记", fontSize = Ty.body, color = T.ink2)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text("甩一下手机，跳到速记打开「记一条」。加速度传感器不用申请权限", fontSize = Ty.note, color = T.faint, lineHeight = 17.sp)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Switch(shakeOn) { onShakeToggle(!shakeOn) }
+                            }
+                            Spacer(Modifier.height(4.dp))
                             Text(
                                 "速记、句子、梦、待读和引文都只存这台手机。导出会把它们拼成一段文字复制到剪贴板，你可以粘到任何地方留底。",
                                 fontSize = Ty.body, color = T.ink2, lineHeight = 22.sp

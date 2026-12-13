@@ -4,7 +4,7 @@ package com.ren.yantai
  * 更新日志：每发一版，在最前面加一条。写人话，不写实现。
  */
 
-const val CURRENT_VERSION = "v1.2.0.2"
+const val CURRENT_VERSION = "v1.2.1.0"
 
 data class Release(
     val version: String,
@@ -13,6 +13,12 @@ data class Release(
 )
 
 val RELEASES: List<Release> = listOf(
+    Release(
+        "v1.2.1.0", "12-13", listOf(
+            "甩一甩速记重做检测：换成连续采样判定，正常甩一下就能触发",
+            "齿轮里加了「甩一甩速记」开关，可以关掉；这个传感器系统不要求申请权限，所以不会弹授权"
+        )
+    ),
     Release(
         "v1.2.0.2", "12-13", listOf(
             "更新日志放回齿轮抽屉下面了，不置顶；抽屉能滑，往下翻就能看到"
