@@ -45,6 +45,7 @@ fun MeScreen(
     var sheet by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
     val clip = LocalClipboardManager.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val monthLabel = remember {
         java.text.SimpleDateFormat("M月", java.util.Locale.CHINA).format(java.util.Date())
     }
@@ -263,12 +264,27 @@ fun MeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("甩一甩速记", fontSize = Ty.body, color = T.ink2)
+                                    Text("摇一摇速记", fontSize = Ty.body, color = T.ink2)
                                     Spacer(Modifier.height(3.dp))
-                                    Text("甩一下手机，跳到速记打开「记一条」。加速度传感器不用申请权限", fontSize = Ty.note, color = T.faint, lineHeight = 17.sp)
+                                    Text("在任何应用里摇一摇，弹出速记悬浮窗。需要悬浮窗权限，打开开关时会带你去授权", fontSize = Ty.note, color = T.faint, lineHeight = 17.sp)
                                 }
                                 Spacer(Modifier.width(12.dp))
-                                Switch(shakeOn) { onShakeToggle(!shakeOn) }
+                                Switch(shakeOn) {
+                                    if (!shakeOn && !android.provider.Settings.canDrawOverlays(ctx)) {
+                                        val intent = android.content.Intent(
+                                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            android.net.Uri.parse("package:" + ctx.packageName)
+                                        )
+                                        ctx.startActivity(intent)
+                                        toast = "先允许砚台显示悬浮窗，回来再打开开关"
+                                    }
+                                    if (!shakeOn && android.os.Build.VERSION.SDK_INT >= 33) {
+                                        (ctx as? android.app.Activity)?.requestPermissions(
+                                            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7
+                                        )
+                                    }
+                                    onShakeToggle(!shakeOn)
+                                }
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(

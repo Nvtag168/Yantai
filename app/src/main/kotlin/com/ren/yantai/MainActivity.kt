@@ -120,46 +120,23 @@ fun YantaiApp() {
     var shakeOn by remember { mutableStateOf(prefs.getBoolean("shake_snip", true)) }
     val haptic = LocalHapticFeedback.current
 
-    // 甩一甩速记：甩手机直接跳到速记页并打开「记一条」。
-    // 加速度传感器是普通传感器，系统不要求申请权限；开关在「我的」齿轮里。
-    DisposableEffect(shakeOn) {
-        if (!shakeOn) {
-            onDispose { }
+    // 摇一摇速记在应用外由前台服务监听，摇出悬浮窗；这里只负责开关服务
+    fun syncShakeService() {
+        if (shakeOn && android.provider.Settings.canDrawOverlays(ctx)) {
+            ShakeService.start(ctx)
         } else {
-            val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-            // 两个传感器一起听：线性加速度（去重力）+ 普通加速度计，哪个先够格哪个触发
-            val linear = sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
-            val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-            var lastShake = 0L
-            val hits = ArrayDeque<Long>()
-            val listener = object : SensorEventListener {
-                override fun onSensorChanged(e: SensorEvent) {
-                    val mag = kotlin.math.sqrt(
-                        e.values[0] * e.values[0] +
-                            e.values[1] * e.values[1] +
-                            e.values[2] * e.values[2]
-                    )
-                    val now = System.currentTimeMillis()
-                    val threshold = if (e.sensor.type == Sensor.TYPE_LINEAR_ACCELERATION) 2.2f else 11.8f
-                    if (mag > threshold) {
-                        hits.addLast(now)
-                        while (hits.isNotEmpty() && now - hits.first() > 700) hits.removeFirst()
-                        if (hits.size >= 2 && now - lastShake > 1500) {
-                            lastShake = now
-                            hits.clear()
-                            tab = 0
-                            shakeSignal++
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
-                    }
-                }
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-            }
-            val handler = Handler(Looper.getMainLooper())
-            if (linear != null) sm.registerListener(listener, linear, SensorManager.SENSOR_DELAY_GAME, handler)
-            if (accel != null) sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_GAME, handler)
-            onDispose { sm.unregisterListener(listener) }
+            ShakeService.stop(ctx)
         }
+    }
+    LaunchedEffect(shakeOn) { syncShakeService() }
+    // 从悬浮窗授权页回来时再对一次，不然刚授权完服务还没起来
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, shakeOn) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) syncShakeService()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Box(Modifier.fillMaxSize().background(T.paper)) {
