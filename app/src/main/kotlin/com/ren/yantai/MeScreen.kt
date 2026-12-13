@@ -69,7 +69,7 @@ fun MeScreen(
     val wall = remember(version) {
         val counts = linkedMapOf<String, Int>()
         (store.all().map { it.text } + lines.all().map { it.text }).forEach { text ->
-            text.filter { it.code > 0x2E80 }.forEach { ch ->
+            text.filter { it.code in 0x3400..0x4DBF || it.code in 0x4E00..0x9FFF }.forEach { ch ->
                 val k = ch.toString()
                 counts[k] = (counts[k] ?: 0) + 1
             }
@@ -129,24 +129,33 @@ fun MeScreen(
 
             Spacer(Modifier.height(14.dp))
 
-            // ── 六格数字
-            Column(Modifier.fillMaxWidth().fallingIn(2)) {
-                Row(Modifier.fillMaxWidth()) {
-                    StatCell("$todayN 条", "速记 · 今天", Modifier.weight(1f))
-                    Spacer(Modifier.width(10.dp))
-                    StatCell("$drawN 次", "抽签 · 今天", Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth()) {
-                    StatCell("$lineN 条", "句子库 · 拼句子", Modifier.weight(1f))
-                    Spacer(Modifier.width(10.dp))
-                    StatCell("$total 条", "速记 · 全部", Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth()) {
-                    StatCell("$keepN 篇", "待读 · 读完 $readN 篇", Modifier.weight(1f))
-                    Spacer(Modifier.width(10.dp))
-                    StatCell("$citeN 条", "引文 · 带出处", Modifier.weight(1f))
+            // ── 账目：一张卡记清，不摆六个大块
+            PaperCard(Modifier.fallingIn(2)) {
+                val rows = listOf(
+                    "速记 · 今天" to "$todayN 条", "抽签 · 今天" to "$drawN 次",
+                    "句子库 · 拼句子" to "$lineN 条", "速记 · 全部" to "$total 条",
+                    "待读 · 读完 $readN 篇" to "$keepN 篇", "引文 · 带出处" to "$citeN 条"
+                )
+                rows.chunked(2).forEachIndexed { ri, pair ->
+                    if (ri > 0) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(T.cline))
+                    }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 11.dp)) {
+                        pair.forEachIndexed { ci, (label, value) ->
+                            if (ci > 0) Spacer(Modifier.width(18.dp))
+                            Row(
+                                Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(label, fontSize = Ty.bodyS, color = T.mut)
+                                Text(
+                                    value, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                                    fontFamily = T.serif, color = T.ink
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -160,27 +169,35 @@ fun MeScreen(
                     Text("还没有字可摆，先去写一句。", fontSize = Ty.body, color = T.mut)
                 } else {
                     FlowRowSimple {
+                        val maxN = wall.maxOf { it.second }.coerceAtLeast(1)
                         wall.forEachIndexed { i, (ch, n) ->
-                            val big = n >= 3 || i < 3
-                            Box(
-                                Modifier.padding(end = 7.dp, bottom = 7.dp)
-                                    .size(if (big) 46.dp else 38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (big) T.ac else T.cardSolid)
-                                    .border(1.dp, if (big) T.ac else T.cline, RoundedCornerShape(10.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            if (i == 0) {
+                                Box(
+                                    Modifier.padding(end = 10.dp, bottom = 8.dp)
+                                        .size(52.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(T.seal),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        ch, fontSize = 30.sp, fontWeight = FontWeight.Bold,
+                                        fontFamily = T.serif, color = Color.White
+                                    )
+                                }
+                            } else {
+                                val size = 17 + (n.toFloat() / maxN * 17).toInt()
                                 Text(
-                                    ch, fontSize = if (big) 22.sp else 17.sp,
-                                    fontWeight = FontWeight.Bold, fontFamily = T.serif,
-                                    color = if (big) Color.White else T.ink
+                                    ch, fontSize = size.sp, fontWeight = FontWeight.Bold,
+                                    fontFamily = T.serif,
+                                    color = if (n >= 3) T.ink else T.ink2.copy(alpha = 0.72f),
+                                    modifier = Modifier.padding(end = 9.dp, bottom = 8.dp)
                                 )
                             }
                         }
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                Text("按出现次数排：越常写的字，摆得越大。", fontSize = Ty.note, color = T.faint)
+                Text("写得越多的字越大，最常写的那个盖成印。标点不算。", fontSize = Ty.note, color = T.faint)
             }
 
             Spacer(Modifier.height(14.dp))
