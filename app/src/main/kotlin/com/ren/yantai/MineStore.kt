@@ -4,11 +4,11 @@ import android.content.Context
 import org.json.JSONArray
 import java.io.File
 
-/** 雷区词 + 用它写过的次数 */
+/** 我填的词 + 以前计过的次数（打磨页「重复用词」用，文件还是原来那个） */
 data class Mine(val word: String, var count: Int)
 
 /**
- * 关键词雷区。词存在火区文件里，一戳就加，长按删。
+ * 我填的词。存在原来的文件里，界面上改名叫「重复用词 · 我填的词」。
  *
  * 统计不是靠「数一数刚才那段里出现几次」这种一次性的算法，
  * 而是每存一次稿就把每个词在这篇里出现的次数累加进总数。

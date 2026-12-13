@@ -55,7 +55,6 @@ fun MeScreen(
     val todayN = remember(version) { store.all().count { isToday(it.time) } }
     val drawN = remember(version) { draws.todayCount() }
     val lineN = remember(version) { lines.count() }
-    val dreamN = remember(version) { dreams.count() }
     val keepN = remember(version) { keeps.all().size }
     val readN = remember(version) { keeps.all().count { it.read } }
     val citeN = remember(version) { cites.count() }
@@ -113,7 +112,7 @@ fun MeScreen(
                         HNum("$shown", "条")
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "条速记，是这个月回头看的路。抽签、截句、梦和旧文，都在替你留着没说完的话。",
+                            "条速记，是这个月回头看的路。收进来的句子，都在替你留着没说完的话。",
                             fontSize = Ty.body, color = T.inkSub, lineHeight = 22.sp
                         )
                     }
@@ -139,13 +138,13 @@ fun MeScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    StatCell("$lineN 条", "截句 · 句子库", Modifier.weight(1f))
+                    StatCell("$lineN 条", "句子库 · 拼句子", Modifier.weight(1f))
                     Spacer(Modifier.width(10.dp))
-                    StatCell("$dreamN 次", "梦境 · 记下", Modifier.weight(1f))
+                    StatCell("$total 条", "速记 · 全部", Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    StatCell("$keepN 篇", "返场收藏 · 读完 $readN 篇", Modifier.weight(1f))
+                    StatCell("$keepN 篇", "待读 · 读完 $readN 篇", Modifier.weight(1f))
                     Spacer(Modifier.width(10.dp))
                     StatCell("$citeN 条", "引文 · 带出处", Modifier.weight(1f))
                 }
@@ -293,6 +292,20 @@ fun MeScreen(
                                 )
                                 ctx.startActivity(intent)
                             }
+                            Spacer(Modifier.height(14.dp))
+                            Text("微信读书", fontSize = Ty.body, color = T.ink2)
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                "填上 Key，引文和素材就能导入你在微信读书的划线和笔记。Key 在微信读书 App「我 → 设置 → 微信读书 Skill」里复制，只存这台手机，不上传。书架、阅读统计那些跟写作没关系，不接。",
+                                fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            var wereadKey by remember { mutableStateOf(WeRead.getKey(ctx)) }
+                            PaperField(
+                                value = wereadKey,
+                                onChange = { wereadKey = it; WeRead.setKey(ctx, it) },
+                                placeholder = "wrk- 开头的 Key"
+                            )
                             Spacer(Modifier.height(10.dp))
                             Text(
                                 "速记、句子、梦、待读和引文都只存这台手机。导出会把它们拼成一段文字复制到剪贴板，你可以粘到任何地方留底。",
@@ -313,7 +326,7 @@ fun MeScreen(
                                     appendLine("【句子库】")
                                     lines.all().forEach { appendLine("- ${it.text}") }
                                     appendLine()
-                                    appendLine("【梦】")
+                                    appendLine("【梦（以前记的）】")
                                     dreams.all().forEach { appendLine("- ${it.text}") }
                                     appendLine()
                                     appendLine("【待读】")

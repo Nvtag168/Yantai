@@ -110,7 +110,6 @@ fun YantaiApp() {
     val mines = remember { MineStore(ctx) }
     val dreams = remember { DreamStore(ctx) }
     val keeps = remember { KeepStore(ctx) }
-    val favs = remember { FactFavStore(ctx) }
     val cites = remember { CiteStore(ctx) }
     val draws = remember { DrawStore(ctx) }
     var version by remember { mutableIntStateOf(0) }
@@ -155,10 +154,10 @@ fun YantaiApp() {
                     }
                 }
                 1 -> key("material") {
-                    MaterialScreen(lines, dreams, keeps, version) { version++ }
+                    MaterialScreen(lines, keeps, store, version) { version++ }
                 }
                 2 -> key("polish") {
-                    PolishScreen(mines, keeps, favs, lines, version) { version++ }
+                    PolishScreen(mines, version) { version++ }
                 }
                 3 -> key("cite") {
                     CiteScreen(cites, lines, version) { version++ }

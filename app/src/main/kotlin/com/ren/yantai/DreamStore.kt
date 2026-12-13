@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** 一个梦：正文 + 若干意象 */
+/** 一个梦：正文 + 若干意象。梦境入口已在 v1.4.0.0 砍掉，这个文件留着只为旧数据还能导出，不删数据。 */
 data class Dream(
     val id: String,
     val text: String,

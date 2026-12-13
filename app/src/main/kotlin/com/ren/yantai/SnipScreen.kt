@@ -99,7 +99,7 @@ fun SnipScreen(
                 }
                 Spacer(Modifier.width(14.dp))
                 Text(
-                    "意象抽签机 · 今天已抽 $drawN 次\n点印再抽，抽签只负责把两个词放一起",
+                    "抽灵感 · 今天已抽 $drawN 次\n点印再抽，只负责把两个词放一起",
                     fontSize = 12.sp, color = T.inkMute, lineHeight = 20.sp
                 )
             }

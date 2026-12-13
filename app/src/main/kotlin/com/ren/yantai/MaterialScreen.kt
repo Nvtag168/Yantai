@@ -21,38 +21,33 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 /**
- * 素材页（v11.27 第 07 屏）
- *
- * 别人的句子、自己的梦、旧收藏，轮流回来。
- * 墨卡放句子库的总数；截句拼贴用纸条；梦按意象统计；返场抽一篇。
+ * 素材页：只做一件事——把收进来的句子递回去。
+ * 句子库拼句子，拼好的能存回速记；随机翻一条把没怎么用的翻出来。
  */
 @Composable
 fun MaterialScreen(
     lines: LineStore,
-    dreams: DreamStore,
     keeps: KeepStore,
+    store: Store,
     version: Int,
     onChanged: () -> Unit
 ) {
     var rolled by remember { mutableIntStateOf(0) }
     var collage by remember { mutableStateOf<List<Line>>(emptyList()) }
     var addingLine by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
     var lineDraft by remember { mutableStateOf("") }
 
-    var dreamText by remember { mutableStateOf("") }
-    var dreamPicked by remember { mutableStateOf(setOf<String>()) }
-    var writingDream by remember { mutableStateOf(false) }
+    var collageSaved by remember { mutableStateOf(false) }
 
     var drawn by remember { mutableStateOf<Keep?>(null) }
     var addingKeep by remember { mutableStateOf(false) }
     var keepTitle by remember { mutableStateOf("") }
     var keepFrom by remember { mutableStateOf("") }
 
-    LaunchedEffect(rolled) { collage = lines.collage() }
+    LaunchedEffect(rolled) { collage = lines.collage(); collageSaved = false }
 
     val lineCount = remember(version) { lines.count() }
-    val dreamStats = remember(version) { dreams.stats() }
-    val dreamMax = dreamStats.maxOfOrNull { it.second } ?: 1
     val unread = remember(version) { keeps.unread().size }
     val totalKeep = remember(version) { keeps.all().size }
     val readKeep = totalKeep - unread
@@ -61,20 +56,20 @@ fun MaterialScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
     ) {
         Spacer(Modifier.height(26.dp))
-        PageTitle("素材", "别人的句子、自己的梦、旧收藏，轮流回来。", Modifier.fallingIn(0))
+        PageTitle("素材", "收进来的句子，拼一拼，翻一翻。", Modifier.fallingIn(0))
 
         Spacer(Modifier.height(14.dp))
         InkCard(Modifier.fallingIn(1)) {
             HNum("$lineCount", "条")
             Spacer(Modifier.height(4.dp))
-            Text("句子库 · 已选中 ${collage.size} 句拼贴", fontSize = Ty.body, color = T.inkSub)
+            Text("句子库 · 已选中 ${collage.size} 句拼句子", fontSize = Ty.body, color = T.inkSub)
         }
 
         Spacer(Modifier.height(14.dp))
 
-        // ── 截句拼贴
+        // ── 拼句子
         PaperCard(Modifier.fallingIn(2)) {
-            BlockTitle("截句拼贴", "选中 ${collage.size} · 纸条拼贴")
+            BlockTitle("拼句子", "选中 ${collage.size} 句")
             Spacer(Modifier.height(16.dp))
             if (collage.isEmpty()) {
                 Text("句库还是空的，先在下面加一句。", fontSize = Ty.body, color = T.mut)
@@ -98,13 +93,25 @@ fun MaterialScreen(
             Spacer(Modifier.height(14.dp))
             Row {
                 Box(Modifier.weight(1f)) {
-                    PButton("拼一首") { rolled++ }
+                    PButton("再拼一组") { rolled++ }
                 }
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
                     GhostButton(if (addingLine) "收起" else "加一句") { addingLine = !addingLine }
                 }
             }
+            if (collage.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                GhostButton(if (collageSaved) "已存进速记" else "把这一组存进速记") {
+                    if (!collageSaved) {
+                        store.add(collage.joinToString("\n") { it.text }, "句子")
+                        collageSaved = true
+                        onChanged()
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            GhostButton("从微信读书导入划线和笔记") { importing = true }
             if (addingLine) {
                 Spacer(Modifier.height(12.dp))
                 PaperField(
@@ -126,89 +133,9 @@ fun MaterialScreen(
 
         Spacer(Modifier.height(14.dp))
 
-        // ── 梦境游标
+        // ── 随机翻一条：把存了没怎么用的翻出来
         PaperCard(Modifier.fallingIn(3)) {
-            BlockTitle("梦境游标", "本月 ${dreams.count()} 次")
-            Spacer(Modifier.height(10.dp))
-            val latest = dreams.all().firstOrNull()
-            if (latest != null) {
-                Text(shortDate(latest.time) + " · " + timeLabel(latest.time).substringAfter(" "),
-                    fontSize = Ty.body, color = T.ink2)
-                Spacer(Modifier.height(6.dp))
-                Text(latest.text, fontSize = 15.sp, fontFamily = T.serif, color = T.ink, lineHeight = 29.sp)
-                if (latest.images.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    FlowRowSimple {
-                        latest.images.forEach { im ->
-                            Box(Modifier.padding(end = 6.dp, bottom = 6.dp)) { Tag(im, square = true) }
-                        }
-                    }
-                }
-            } else {
-                Text("还没有记过梦。", fontSize = Ty.body, color = T.mut)
-            }
-
-            if (dreamStats.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                dreamStats.take(3).forEach { (name, n) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(name, fontSize = Ty.body, color = T.ink2, modifier = Modifier.width(52.dp))
-                        Box(Modifier.weight(1f)) { Prog(n.toFloat() / dreamMax.toFloat()) }
-                        Spacer(Modifier.width(10.dp))
-                        Text("$n 次", fontSize = Ty.body, fontWeight = FontWeight.SemiBold, color = T.ink)
-                    }
-                    Spacer(Modifier.height(9.dp))
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            if (writingDream) {
-                PaperField(
-                    value = dreamText,
-                    onChange = { dreamText = it },
-                    placeholder = "梦里发生了什么",
-                    minHeight = 70.dp,
-                    singleLine = false
-                )
-                Spacer(Modifier.height(10.dp))
-                FlowRowSimple {
-                    DreamImages.all.forEach { name ->
-                        Box(
-                            Modifier.padding(end = 6.dp, bottom = 6.dp)
-                                .pressClickable {
-                                    dreamPicked = if (name in dreamPicked) dreamPicked - name else dreamPicked + name
-                                }
-                        ) {
-                            Tag(name, accent = name in dreamPicked, square = true)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row {
-                    Box(Modifier.weight(1f)) {
-                        GhostButton("收起") { writingDream = false }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Box(Modifier.weight(1f)) {
-                        PButton("记下", enabled = dreamText.isNotBlank()) {
-                            dreams.add(dreamText, dreamPicked.toList())
-                            dreamText = ""
-                            dreamPicked = emptySet()
-                            writingDream = false
-                            onChanged()
-                        }
-                    }
-                }
-            } else {
-                GhostButton("记一个梦") { writingDream = true }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        // ── 随机返场
-        PaperCard(Modifier.fallingIn(4)) {
-            BlockTitle("随机返场", "收藏 $totalKeep 篇 · 读完 $readKeep 篇")
+            BlockTitle("随机翻一条", "待读 $totalKeep 篇 · 读完 $readKeep 篇")
             Spacer(Modifier.height(10.dp))
             val k = drawn
             if (k != null) {
@@ -225,18 +152,18 @@ fun MaterialScreen(
                     onChanged()
                 }
                 Spacer(Modifier.height(8.dp))
-                GhostButton("换一篇") { drawn = keeps.draw() }
+                GhostButton("换一条") { drawn = keeps.draw() }
             } else {
                 Text(
                     when {
                         totalKeep == 0 -> "待读还是空的，先存一篇进来。"
-                        unread > 0 -> "还有 $unread 篇没读，抽一篇逼自己读掉。"
-                        else -> "都读完了，可以再抽一篇重读。"
+                        unread > 0 -> "还有 $unread 篇没读，翻一条逼自己读掉。"
+                        else -> "都读完了，可以再翻一条重读。"
                     },
                     fontSize = Ty.body, color = T.ink2, lineHeight = 21.sp
                 )
                 Spacer(Modifier.height(12.dp))
-                PButton("抽一篇", enabled = totalKeep > 0) { drawn = keeps.draw() }
+                PButton("翻一条", enabled = totalKeep > 0) { drawn = keeps.draw() }
             }
             Spacer(Modifier.height(10.dp))
             keeps.all().take(2).forEachIndexed { i, item ->
@@ -271,6 +198,16 @@ fun MaterialScreen(
         }
 
         Spacer(Modifier.height(110.dp))
+    }
+    if (importing) {
+        WeReadImportSheet(
+            onClose = { importing = false },
+            onPick = { text, _ ->
+                lines.add(text)
+                importing = false
+                onChanged()
+            }
+        )
     }
 }
 

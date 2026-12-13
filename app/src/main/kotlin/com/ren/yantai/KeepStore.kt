@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
 
-/** 一条反直觉冷知识 */
+/** 一条反直觉冷知识。入口已在 v1.4.0.0 砍掉，代码留着备查，不再出现在界面上。 */
 data class Fact(val id: String, val assumed: String, val truth: String)
 
 object Facts {

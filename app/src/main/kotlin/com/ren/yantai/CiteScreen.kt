@@ -28,6 +28,7 @@ fun CiteScreen(
 ) {
     var idx by remember { mutableIntStateOf(0) }
     var adding by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
     var draftText by remember { mutableStateOf("") }
     var draftSource by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
@@ -236,10 +237,22 @@ fun CiteScreen(
             Row(Modifier.fallingIn(4)) {
                 Box(Modifier.weight(1f)) { GhostButton("从素材里挑一句") { picking = true } }
                 Spacer(Modifier.width(10.dp))
-                Box(Modifier.weight(1f)) { PButton("手写一条") { adding = true } }
+                Box(Modifier.weight(1f)) { GhostButton("微信读书导入") { importing = true } }
             }
+            Spacer(Modifier.height(10.dp))
+            PButton("手写一条") { adding = true }
         }
 
         Spacer(Modifier.height(110.dp))
+    }
+    if (importing) {
+        WeReadImportSheet(
+            onClose = { importing = false },
+            onPick = { text, source ->
+                cites.add(text, source)
+                importing = false
+                onChanged()
+            }
+        )
     }
 }
