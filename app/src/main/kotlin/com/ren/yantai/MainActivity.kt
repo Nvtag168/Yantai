@@ -128,7 +128,7 @@ fun YantaiApp() {
                 val z = e.values[2] / SensorManager.GRAVITY_EARTH
                 val g = kotlin.math.sqrt(x * x + y * y + z * z)
                 val now = System.currentTimeMillis()
-                if (g > 2.7f && now - lastShake > 1500) {
+                if (g > 1.9f && now - lastShake > 1200) {
                     lastShake = now
                     tab = 0
                     shakeSignal++
@@ -137,7 +137,7 @@ fun YantaiApp() {
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
-        if (accel != null) sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI)
+        if (accel != null) sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_GAME)
         onDispose { sm.unregisterListener(listener) }
     }
 

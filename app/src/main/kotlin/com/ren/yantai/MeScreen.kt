@@ -225,7 +225,7 @@ fun MeScreen(
                         .pressClickable { sheet = false }
                 )
                 Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.88f)
                         .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                         .background(T.paper)
                         .border(1.dp, T.cline, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
@@ -248,9 +248,42 @@ fun MeScreen(
                     }
 
                     Column(
-                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                            .heightIn(max = 520.dp)
+                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                     ) {
+                        Spacer(Modifier.height(14.dp))
+
+                        PaperCard {
+                            BlockTitle("更新日志", CURRENT_VERSION)
+                            Spacer(Modifier.height(12.dp))
+                            RELEASES.forEachIndexed { i, rel ->
+                                if (i > 0) {
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(T.rowLine))
+                                    Spacer(Modifier.height(12.dp))
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(rel.version, fontSize = Ty.note, fontWeight = FontWeight.Bold, color = T.ac)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(rel.date, fontSize = Ty.note, color = T.faint)
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                rel.points.forEach { pt ->
+                                    Row(Modifier.padding(bottom = 3.dp)) {
+                                        Text("·", fontSize = 13.sp, color = T.cline, modifier = Modifier.padding(end = 6.dp))
+                                        Text(pt, fontSize = 13.sp, color = T.ink2, lineHeight = 20.sp)
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                            }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(T.rowLine))
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                "砚台 · 写给你的，也写给自己的。数据只存这台手机，不上传。",
+                                fontSize = 12.sp, color = T.mut, lineHeight = 18.sp
+                            )
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+
                         PaperCard {
                             BlockTitle("数据")
                             Spacer(Modifier.height(8.dp))
@@ -333,37 +366,6 @@ fun MeScreen(
             }
 
 
-                        Spacer(Modifier.height(14.dp))
-
-                        PaperCard {
-                            BlockTitle("更新日志", CURRENT_VERSION)
-                            Spacer(Modifier.height(12.dp))
-                            RELEASES.forEachIndexed { i, rel ->
-                                if (i > 0) {
-                                    Box(Modifier.fillMaxWidth().height(1.dp).background(T.rowLine))
-                                    Spacer(Modifier.height(12.dp))
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(rel.version, fontSize = Ty.note, fontWeight = FontWeight.Bold, color = T.ac)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(rel.date, fontSize = Ty.note, color = T.faint)
-                                }
-                                Spacer(Modifier.height(5.dp))
-                                rel.points.forEach { pt ->
-                                    Row(Modifier.padding(bottom = 3.dp)) {
-                                        Text("·", fontSize = 13.sp, color = T.cline, modifier = Modifier.padding(end = 6.dp))
-                                        Text(pt, fontSize = 13.sp, color = T.ink2, lineHeight = 20.sp)
-                                    }
-                                }
-                                Spacer(Modifier.height(10.dp))
-                            }
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(T.rowLine))
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                "砚台 · 写给你的，也写给自己的。数据只存这台手机，不上传。",
-                                fontSize = 12.sp, color = T.mut, lineHeight = 18.sp
-                            )
-                        }
                     }
                 }
             }
