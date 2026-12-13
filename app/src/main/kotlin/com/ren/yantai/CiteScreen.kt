@@ -33,6 +33,9 @@ fun CiteScreen(
     var editing by remember { mutableStateOf(false) }
     var editSource by remember { mutableStateOf("") }
     var copying by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    var pendingId by remember { mutableStateOf<String?>(null) }
+    var pendingSource by remember { mutableStateOf("") }
 
     val clip = LocalClipboardManager.current
     val all = remember(version) { cites.all() }
@@ -125,12 +128,28 @@ fun CiteScreen(
             } else {
                 val degs = listOf(-1.4f, 1.2f, -0.8f)
                 pending.take(3).forEachIndexed { i, c ->
-                    Cite(
-                        text = c.text,
-                        from = if (c.source.isBlank()) "来源未填 · ${shortDate(c.capturedAt)} 记下" else c.source,
-                        deg = degs[i % degs.size],
-                        modifier = Modifier.padding(bottom = 18.dp)
-                    )
+                    Box(Modifier.pressClickable {
+                        pendingId = if (pendingId == c.id) null else c.id
+                        pendingSource = ""
+                    }) {
+                        Cite(
+                            text = c.text,
+                            from = "来源未填 · ${shortDate(c.capturedAt)} 记下 · 点纸条补出处",
+                            deg = degs[i % degs.size],
+                            modifier = Modifier.padding(bottom = 18.dp)
+                        )
+                    }
+                    if (pendingId == c.id) {
+                        PaperField(pendingSource, { pendingSource = it }, "出处：书名 · 作者 · 第几页")
+                        Spacer(Modifier.height(10.dp))
+                        PButton("补上出处", enabled = pendingSource.isNotBlank()) {
+                            cites.setSource(c.id, pendingSource)
+                            pendingId = null
+                            pendingSource = ""
+                            onChanged()
+                        }
+                        Spacer(Modifier.height(14.dp))
+                    }
                 }
             }
         }
@@ -145,12 +164,15 @@ fun CiteScreen(
                 Text("还没有带出处的引文。", fontSize = Ty.body, color = T.mut)
             } else {
                 sourced.take(5).forEachIndexed { i, c ->
-                    RowLine(
-                        left = c.source,
-                        right = if (c.verified) "已核" else "待核",
-                        rightColor = if (c.verified) T.ac else T.mut,
-                        last = i == sourced.take(5).lastIndex
-                    )
+                    Box(Modifier.pressClickable { cites.toggleVerified(c.id); onChanged() }) {
+                        RowLine(
+                            left = c.source,
+                            right = if (c.verified) "已核" else "待核",
+                            rightColor = if (c.verified) T.ac else T.mut,
+                            last = i == sourced.take(5).lastIndex,
+                            sub = "点一行切换核对状态"
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -188,8 +210,34 @@ fun CiteScreen(
                     }
                 }
             }
+        } else if (picking) {
+            PaperCard(Modifier.fallingIn(0)) {
+                BlockTitle("从素材里挑一句", "点一句带过来")
+                Spacer(Modifier.height(4.dp))
+                val pool = remember(version) { lines.all().take(8) }
+                if (pool.isEmpty()) {
+                    Text("素材句库还是空的，先去素材页收一句。", fontSize = Ty.body, color = T.mut)
+                } else {
+                    pool.forEachIndexed { i, line ->
+                        Box(Modifier.pressClickable {
+                            draftText = line.text
+                            draftSource = ""
+                            picking = false
+                            adding = true
+                        }) {
+                            RowLine(left = line.text, last = i == pool.lastIndex)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                GhostButton("收起") { picking = false }
+            }
         } else {
-            GhostButton("从素材里挑一句", modifier = Modifier.fallingIn(4)) { adding = true }
+            Row(Modifier.fallingIn(4)) {
+                Box(Modifier.weight(1f)) { GhostButton("从素材里挑一句") { picking = true } }
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f)) { PButton("手写一条") { adding = true } }
+            }
         }
 
         Spacer(Modifier.height(110.dp))

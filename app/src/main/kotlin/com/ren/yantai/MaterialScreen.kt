@@ -80,18 +80,19 @@ fun MaterialScreen(
                 Text("句库还是空的，先在下面加一句。", fontSize = Ty.body, color = T.mut)
             } else {
                 val degs = listOf(-2.2f, 1.6f, -1f, 1.2f, -1.6f)
-                collage.forEachIndexed { i, line ->
-                    Strip(
-                        text = line.text,
-                        from = "",
-                        deg = degs[i % degs.size],
-                        modifier = Modifier.padding(bottom = 18.dp)
-                    )
+                key(rolled) {
+                    collage.forEachIndexed { i, line ->
+                        Strip(
+                            text = line.text,
+                            from = "",
+                            deg = degs[i % degs.size],
+                            modifier = Modifier.padding(bottom = 18.dp).fallingIn(i)
+                        )
+                    }
                 }
-                Spacer(Modifier.height(2.dp))
                 Text(
-                    "拼成一首，另加一句 ——「而我，还没有学会开场」",
-                    fontSize = 15.sp, fontFamily = T.serif, color = T.ink, lineHeight = 27.sp
+                    "纸条都是你收进来的句子。缺的那一句，留给你自己补。",
+                    fontSize = Ty.bodyS, color = T.mut, lineHeight = 21.sp
                 )
             }
             Spacer(Modifier.height(14.dp))
@@ -149,12 +150,14 @@ fun MaterialScreen(
 
             if (dreamStats.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                dreamStats.take(3).forEachIndexed { i, (name, n) ->
-                    RowLine(
-                        left = name,
-                        right = "$n 次",
-                        last = i == dreamStats.take(3).lastIndex
-                    )
+                dreamStats.take(3).forEach { (name, n) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, fontSize = Ty.body, color = T.ink2, modifier = Modifier.width(52.dp))
+                        Box(Modifier.weight(1f)) { Prog(n.toFloat() / dreamMax.toFloat()) }
+                        Spacer(Modifier.width(10.dp))
+                        Text("$n 次", fontSize = Ty.body, fontWeight = FontWeight.SemiBold, color = T.ink)
+                    }
+                    Spacer(Modifier.height(9.dp))
                 }
             }
 
@@ -225,11 +228,15 @@ fun MaterialScreen(
                 GhostButton("换一篇") { drawn = keeps.draw() }
             } else {
                 Text(
-                    if (unread > 0) "还有 $unread 篇没读，抽一篇逼自己读掉。" else "都读完了。",
+                    when {
+                        totalKeep == 0 -> "待读还是空的，先存一篇进来。"
+                        unread > 0 -> "还有 $unread 篇没读，抽一篇逼自己读掉。"
+                        else -> "都读完了，可以再抽一篇重读。"
+                    },
                     fontSize = Ty.body, color = T.ink2, lineHeight = 21.sp
                 )
                 Spacer(Modifier.height(12.dp))
-                PButton("抽一篇") { drawn = keeps.draw() }
+                PButton("抽一篇", enabled = totalKeep > 0) { drawn = keeps.draw() }
             }
             Spacer(Modifier.height(10.dp))
             keeps.all().take(2).forEachIndexed { i, item ->

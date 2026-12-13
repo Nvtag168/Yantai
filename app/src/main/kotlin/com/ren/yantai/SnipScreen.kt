@@ -40,6 +40,7 @@ fun SnipScreen(
     var draft by remember { mutableStateOf("") }
     var tag by remember { mutableStateOf(Tags.all.first()) }
     var round by remember { mutableIntStateOf(0) }
+    var showAll by remember { mutableStateOf(false) }
 
     val snips = remember(version) { store.all() }
     val todayN = remember(version) { snips.count { isToday(it.time) } }
@@ -87,7 +88,7 @@ fun SnipScreen(
                 }
                 Spacer(Modifier.width(14.dp))
                 Text(
-                    "意象抽签机 · 今天第 ${drawN + 1} 次\n抽签只负责把两个词放一起",
+                    "意象抽签机 · 今天已抽 $drawN 次\n点印再抽，抽签只负责把两个词放一起",
                     fontSize = 12.sp, color = T.inkMute, lineHeight = 20.sp
                 )
             }
@@ -102,8 +103,13 @@ fun SnipScreen(
             if (snips.isEmpty()) {
                 Text("还没有碎片。点下面「记一条」写第一句。", fontSize = Ty.body, color = T.mut)
             } else {
-                snips.take(4).forEachIndexed { i, s ->
-                    NoteLine(s.text, "${timeLabel(s.time)} · ${s.tag}", last = i == snips.take(4).lastIndex)
+                val shownSnips = if (showAll) snips else snips.take(4)
+                shownSnips.forEachIndexed { i, s ->
+                    NoteLine(s.text, "${timeLabel(s.time)} · ${s.tag}", last = i == shownSnips.lastIndex)
+                }
+                if (snips.size > 4) {
+                    Spacer(Modifier.height(8.dp))
+                    GhostButton(if (showAll) "收起，只看最近 4 条" else "展开全部 ${snips.size} 条") { showAll = !showAll }
                 }
             }
         }
@@ -168,7 +174,7 @@ fun SnipScreen(
                 Spacer(Modifier.height(10.dp))
                 Row {
                     Tags.all.forEach { t ->
-                        Box(Modifier.padding(end = 6.dp)) {
+                        Box(Modifier.padding(end = 6.dp).pressClickable { tag = t }) {
                             Tag(t, accent = t == tag, square = true)
                         }
                     }

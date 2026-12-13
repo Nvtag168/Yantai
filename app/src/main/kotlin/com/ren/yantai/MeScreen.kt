@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,9 +41,11 @@ fun MeScreen(
     onChanged: () -> Unit
 ) {
     var sheet by remember { mutableStateOf(false) }
-    var stringOn by remember { mutableStateOf(true) }
-    var dailyOn by remember { mutableStateOf(true) }
     var toast by remember { mutableStateOf("") }
+    val clip = LocalClipboardManager.current
+    val monthLabel = remember {
+        java.text.SimpleDateFormat("M月", java.util.Locale.CHINA).format(java.util.Date())
+    }
     var confirmClear by remember { mutableStateOf(false) }
 
     val total = remember(version) { store.count() }
@@ -59,18 +63,16 @@ fun MeScreen(
             keeps.demoCount() + cites.demoCount() + draws.demoCount() + mines.demoCount()
     }
 
-    // 字墙：速记和句子里各取一个字，凑成一面
+    // 字墙：按速记和句子里出现的次数排，写得越多的字摆得越大
     val wall = remember(version) {
-        val out = mutableListOf<String>()
-        store.all().take(8).forEach { s ->
-            val ch = s.text.firstOrNull { it.isLetterOrDigit() || it.code > 0x2E80 }
-            if (ch != null) out.add(ch.toString())
+        val counts = linkedMapOf<String, Int>()
+        (store.all().map { it.text } + lines.all().map { it.text }).forEach { text ->
+            text.filter { it.code > 0x2E80 }.forEach { ch ->
+                val k = ch.toString()
+                counts[k] = (counts[k] ?: 0) + 1
+            }
         }
-        lines.all().take(8).forEach { l ->
-            val ch = l.text.firstOrNull { it.code > 0x2E80 }
-            if (ch != null) out.add(ch.toString())
-        }
-        out.distinct().take(18)
+        counts.entries.sortedByDescending { it.value }.take(18).map { it.key to it.value }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -90,7 +92,7 @@ fun MeScreen(
                         fontFamily = T.serif, color = T.ink
                     )
                     Spacer(Modifier.height(5.dp))
-                    Text("十二月 · 写下来的，都还算数。", fontSize = Ty.bodyS, color = T.mut)
+                    Text("$monthLabel · 写下来的，都还算数。", fontSize = Ty.bodyS, color = T.mut)
                 }
                 GearButton { sheet = true }
             }
@@ -119,7 +121,7 @@ fun MeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Tag("今天 $todayN 条", accent = true, ink = true)
                     Spacer(Modifier.width(8.dp))
-                    Tag("抽签第 ${drawN + 1} 次", ink = true)
+                    Tag("今天已抽 $drawN 次", ink = true)
                 }
             }
 
@@ -130,7 +132,7 @@ fun MeScreen(
                 Row(Modifier.fillMaxWidth()) {
                     StatCell("$todayN 条", "速记 · 今天", Modifier.weight(1f))
                     Spacer(Modifier.width(10.dp))
-                    StatCell("第 ${drawN + 1} 次", "抽签 · 今天", Modifier.weight(1f))
+                    StatCell("$drawN 次", "抽签 · 今天", Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth()) {
@@ -156,8 +158,8 @@ fun MeScreen(
                     Text("还没有字可摆，先去写一句。", fontSize = Ty.body, color = T.mut)
                 } else {
                     FlowRowSimple {
-                        wall.forEachIndexed { i, ch ->
-                            val big = i % 3 == 0
+                        wall.forEachIndexed { i, (ch, n) ->
+                            val big = n >= 3 || i < 3
                             Box(
                                 Modifier.padding(end = 7.dp, bottom = 7.dp)
                                     .size(if (big) 46.dp else 38.dp)
@@ -176,7 +178,7 @@ fun MeScreen(
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                Text("一句一个字，慢慢攒成一墙。", fontSize = Ty.note, color = T.faint)
+                Text("按出现次数排：越常写的字，摆得越大。", fontSize = Ty.note, color = T.faint)
             }
 
             Spacer(Modifier.height(14.dp))
@@ -200,49 +202,6 @@ fun MeScreen(
             }
 
             Spacer(Modifier.height(14.dp))
-
-            // ── 示例数据
-            PaperCard(Modifier.fallingIn(5)) {
-                BlockTitle("示例数据", if (demoN > 0) "现在有 $demoN 条" else "已经没有示例了")
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "第一次打开时会灌一批示例碎片、句子、梦和待读，好让界面不空着。" +
-                        "清掉它们只删示例，你自己写的一条不动；清掉了想再看一遍，点「重新载入示例」就能补回来。",
-                    fontSize = Ty.body, color = T.ink2, lineHeight = 22.sp
-                )
-                Spacer(Modifier.height(12.dp))
-                if (toast.isNotEmpty()) {
-                    Text(toast, fontSize = Ty.bodyS, color = T.ac)
-                    Spacer(Modifier.height(8.dp))
-                }
-                Row {
-                    Box(Modifier.weight(1f)) {
-                        GhostButton("重新载入示例") {
-                            val n = store.reseed() + lines.reseed() + dreams.reseed() +
-                                keeps.reseed() + cites.reseed() + draws.reseed() + mines.reseed()
-                            toast = if (n > 0) "补了 $n 条示例" else "示例都在，不用重灌"
-                            onChanged()
-                        }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Box(Modifier.weight(1f)) {
-                        if (confirmClear) {
-                            PButton("再点一次确认") {
-                                val n = store.clearDemo() + lines.clearDemo() + dreams.clearDemo() +
-                                    keeps.clearDemo() + cites.clearDemo() + draws.clearDemo() + mines.clearDemo()
-                                toast = "清掉了 $n 条示例"
-                                confirmClear = false
-                                onChanged()
-                            }
-                        } else {
-                            GhostButton("清除示例数据") {
-                                if (demoN == 0) toast = "已经没有示例了"
-                                else confirmClear = true
-                            }
-                        }
-                    }
-                }
-            }
 
             Spacer(Modifier.height(14.dp))
             Text(
@@ -293,35 +252,86 @@ fun MeScreen(
                             .heightIn(max = 520.dp)
                     ) {
                         PaperCard {
-                            BlockTitle("设置")
-                            Spacer(Modifier.height(4.dp))
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("串成日记提醒", fontSize = Ty.body, color = T.ink2)
-                                    Spacer(Modifier.height(3.dp))
-                                    Text("今晚 22:30 把速记串成日记", fontSize = Ty.note, color = T.faint)
-                                }
-                                Switch(stringOn) { stringOn = !stringOn }
+                            BlockTitle("数据")
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "速记、句子、梦、待读和引文都只存这台手机。导出会把它们拼成一段文字复制到剪贴板，你可以粘到任何地方留底。",
+                                fontSize = Ty.body, color = T.ink2, lineHeight = 22.sp
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            if (toast.isNotEmpty()) {
+                                Text(toast, fontSize = Ty.bodyS, color = T.ac)
+                                Spacer(Modifier.height(8.dp))
                             }
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("每日一抽", fontSize = Ty.body, color = T.ink2)
-                                    Spacer(Modifier.height(3.dp))
-                                    Text("抽签机每天推一签", fontSize = Ty.note, color = T.faint)
+                            PButton("导出到剪贴板") {
+                                val out = buildString {
+                                    appendLine("砚台导出 · $monthLabel")
+                                    appendLine()
+                                    appendLine("【速记】")
+                                    store.all().forEach { appendLine("- ${it.text}（${it.tag}）") }
+                                    appendLine()
+                                    appendLine("【句子库】")
+                                    lines.all().forEach { appendLine("- ${it.text}") }
+                                    appendLine()
+                                    appendLine("【梦】")
+                                    dreams.all().forEach { appendLine("- ${it.text}") }
+                                    appendLine()
+                                    appendLine("【待读】")
+                                    keeps.all().forEach { appendLine("- 《${it.title}》 ${it.from}") }
+                                    appendLine()
+                                    appendLine("【引文】")
+                                    cites.all().forEach { appendLine("- ${cites.formatted(it)}") }
                                 }
-                                Switch(dailyOn) { dailyOn = !dailyOn }
+                                clip.setText(AnnotatedString(out))
+                                toast = "已复制到剪贴板"
                             }
-                            Spacer(Modifier.height(4.dp))
-                            PButton("导出") { sheet = false }
                         }
+
+                        Spacer(Modifier.height(14.dp))
+
+            // ── 示例数据
+            PaperCard(Modifier.fallingIn(5)) {
+                BlockTitle("示例数据", if (demoN > 0) "现在有 $demoN 条" else "已经没有示例了")
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "第一次打开时会灌一批示例碎片、句子、梦和待读，好让界面不空着。" +
+                        "清掉它们只删示例，你自己写的一条不动；清掉了想再看一遍，点「重新载入示例」就能补回来。",
+                    fontSize = Ty.body, color = T.ink2, lineHeight = 22.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                if (toast.isNotEmpty()) {
+                    Text(toast, fontSize = Ty.bodyS, color = T.ac)
+                    Spacer(Modifier.height(8.dp))
+                }
+                Row {
+                    Box(Modifier.weight(1f)) {
+                        GhostButton("重新载入示例") {
+                            val n = store.reseed() + lines.reseed() + dreams.reseed() +
+                                keeps.reseed() + cites.reseed() + draws.reseed() + mines.reseed()
+                            toast = if (n > 0) "补了 $n 条示例" else "示例都在，不用重灌"
+                            onChanged()
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (confirmClear) {
+                            PButton("再点一次确认") {
+                                val n = store.clearDemo() + lines.clearDemo() + dreams.clearDemo() +
+                                    keeps.clearDemo() + cites.clearDemo() + draws.clearDemo() + mines.clearDemo()
+                                toast = "清掉了 $n 条示例"
+                                confirmClear = false
+                                onChanged()
+                            }
+                        } else {
+                            GhostButton("清除示例数据") {
+                                if (demoN == 0) toast = "已经没有示例了"
+                                else confirmClear = true
+                            }
+                        }
+                    }
+                }
+            }
+
 
                         Spacer(Modifier.height(14.dp))
 

@@ -53,6 +53,8 @@ fun PolishScreen(
     var adding by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
+    var pickedMine by remember { mutableStateOf<String?>(null) }
+    var confirmRemoveMine by remember { mutableStateOf(false) }
 
     val hits = remember(text, version) { mines.scan(text) }
     val hitWords = hits.filter { it.value > 0 }.keys
@@ -76,7 +78,10 @@ fun PolishScreen(
                 fontFamily = T.serif, color = T.inkBig
             )
             Spacer(Modifier.height(8.dp))
-            Text(fact.truth, fontSize = Ty.body, color = T.inkSub, lineHeight = 22.sp)
+            Text(
+                if (revealed) fact.truth else "先别急着点头。想一想，再去下面揭晓。",
+                fontSize = Ty.body, color = T.inkSub, lineHeight = 22.sp
+            )
         }
 
         Spacer(Modifier.height(14.dp))
@@ -89,9 +94,34 @@ fun PolishScreen(
                 allMines.forEach { m ->
                     Box(
                         Modifier.padding(end = 6.dp, bottom = 6.dp)
-                            .pressClickable { mines.remove(m.word); onChanged() }
+                            .pressClickable {
+                                pickedMine = if (pickedMine == m.word) null else m.word
+                                confirmRemoveMine = false
+                            }
                     ) {
-                        Tag("不许出现 · ${m.word}", accent = true, square = true)
+                        Tag("不许出现 · ${m.word}", accent = pickedMine == m.word, square = true)
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("点一个雷，只看它本月踩了几次，不会直接删掉。", fontSize = Ty.note, color = T.faint)
+            val picked = allMines.firstOrNull { it.word == pickedMine }
+            if (picked != null) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "「${picked.word}」本月已计 ${picked.count} 次",
+                        fontSize = Ty.body, color = T.ink2, modifier = Modifier.weight(1f)
+                    )
+                    Box(Modifier.width(118.dp)) {
+                        GhostButton(if (confirmRemoveMine) "再点确认删除" else "删掉这个雷") {
+                            if (confirmRemoveMine) {
+                                mines.remove(picked.word)
+                                pickedMine = null
+                                confirmRemoveMine = false
+                                onChanged()
+                            } else confirmRemoveMine = true
+                        }
                     }
                 }
             }

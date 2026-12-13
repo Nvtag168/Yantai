@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -16,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
@@ -105,6 +108,7 @@ fun YantaiApp() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
     Box(Modifier.fillMaxSize().background(T.paper)) {
+        XuanPaper()
         Box(Modifier.fillMaxSize()) {
             when (tab) {
                 0 -> key("snip") {
@@ -128,6 +132,38 @@ fun YantaiApp() {
             }
         }
         NavCapsule(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
+    }
+}
+
+/** 宣纸底纹：云絮、纤维斜纹和纸边沉影，只作材质，不抢字。 */
+@Composable
+private fun XuanPaper() {
+    Canvas(Modifier.fillMaxSize()) {
+        // 大片云絮：同纸明暗，不引入新颜色
+        val clouds = listOf(
+            Triple(.12f, .08f, .62f), Triple(.88f, .22f, .54f),
+            Triple(.18f, .58f, .70f), Triple(.82f, .82f, .66f)
+        )
+        clouds.forEachIndexed { i, (x, y, r) ->
+            drawOval(
+                color = if (i % 2 == 0) Color.White.copy(alpha = .10f) else Color(0xFFB7A67F).copy(alpha = .08f),
+                topLeft = Offset(size.width * x - size.width * r / 2, size.height * y - size.width * r / 4),
+                size = Size(size.width * r, size.width * r / 2)
+            )
+        }
+        // 纤维斜纹：确定性排布，每次打开都一样，不闪
+        val fiber = Color(0xFF8A7A55).copy(alpha = .055f)
+        var i = 0
+        while (i < 90) {
+            val x = ((i * 73) % 100) / 100f * size.width
+            val y = ((i * 137) % 100) / 100f * size.height
+            val len = 14f + (i % 5) * 7f
+            drawLine(fiber, Offset(x, y), Offset(x + len, y + len * .28f), strokeWidth = 1f)
+            i++
+        }
+        // 纸边沉影
+        drawRect(Color(0xFF6B5A38).copy(alpha = .05f), size = Size(3f, size.height))
+        drawRect(Color(0xFF6B5A38).copy(alpha = .05f), topLeft = Offset(size.width - 3f, 0f), size = Size(3f, size.height))
     }
 }
 

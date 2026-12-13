@@ -158,14 +158,14 @@ fun RowLine(
     }
 }
 
-/** 速记的一条：左边一颗朱红小点 */
+/** 速记的一条：左边一颗靛蓝小点，朱红只留给印章 */
 @Composable
 fun NoteLine(text: String, meta: String, last: Boolean = false) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 11.dp)) {
             Box(
                 Modifier.padding(top = 7.dp).size(6.dp)
-                    .clip(RoundedCornerShape(3.dp)).background(T.seal)
+                    .clip(RoundedCornerShape(3.dp)).background(T.ac)
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
