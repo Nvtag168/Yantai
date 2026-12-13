@@ -519,6 +519,7 @@ fun MeScreen(
                                 fontSize = 12.sp, color = T.mut, lineHeight = 18.sp
                             )
                         }
+                        Spacer(Modifier.height(110.dp))
 
                     }
                 }
