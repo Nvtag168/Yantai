@@ -4,7 +4,7 @@ package com.ren.yantai
  * 更新日志：每发一版，在最前面加一条。写人话，不写实现。
  */
 
-const val CURRENT_VERSION = "v1.3.0.2"
+const val CURRENT_VERSION = "v1.3.1.0"
 
 data class Release(
     val version: String,
@@ -13,6 +13,12 @@ data class Release(
 )
 
 val RELEASES: List<Release> = listOf(
+    Release(
+        "v1.3.1.0", "12-13", listOf(
+            "摇一摇换判定：只听一个传感器，要求持续晃动才触发，不再时灵时不灵",
+            "关掉悬浮窗后几秒内不再连弹；齿轮里加了系统设置入口，有的 App 里不弹就去开「后台弹出界面」和「自启动」"
+        )
+    ),
     Release(
         "v1.3.0.2", "12-13", listOf(
             "摇一摇调钝了：稍微一动不再触发，要明显摇两下才弹悬浮窗"

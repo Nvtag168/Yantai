@@ -39,9 +39,9 @@ class ShakeService : Service(), SensorEventListener {
     private var wm: WindowManager? = null
     private var overlay: View? = null
     private var lastShake = 0L
-    // 两个传感器各记各的：共用一个计数的话，同一个晃动会被两个传感器各算一次，
-    // 等于一次颠簸就触发，太容易误触
-    private val hits = mutableMapOf<Int, ArrayDeque<Long>>()
+    // 最近半秒的采样：(时间, 是否够格)。摇一摇是持续晃动，
+    // 要求半秒里大多数采样都够格，单次颠簸不算
+    private val samples = ArrayDeque<Pair<Long, Boolean>>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -50,9 +50,7 @@ class ShakeService : Service(), SensorEventListener {
         startForeground(NOTIF_ID, buildNotification())
         sm = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val handler = Handler(Looper.getMainLooper())
-        sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let {
-            sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler)
-        }
+        // 只听普通加速度计：线性加速度各家手机实现差异大，一会儿灵一会儿不灵
         sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
             sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, handler)
         }
@@ -75,14 +73,13 @@ class ShakeService : Service(), SensorEventListener {
             e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]
         )
         val now = System.currentTimeMillis()
-        val threshold = if (e.sensor.type == Sensor.TYPE_LINEAR_ACCELERATION) 4.5f else 14.5f
-        if (mag > threshold) {
-            val own = hits.getOrPut(e.sensor.type) { ArrayDeque() }
-            own.addLast(now)
-            while (own.isNotEmpty() && now - own.first() > 800) own.removeFirst()
-            if (own.size >= 3 && now - lastShake > 1500) {
+        samples.addLast(now to (mag > 13.0f))
+        while (samples.isNotEmpty() && now - samples.first().first > 500) samples.removeFirst()
+        if (samples.size >= 6 && now - lastShake > 2500) {
+            val strong = samples.count { it.second }
+            if (strong >= 4 && strong * 4 >= samples.size * 3) {
                 lastShake = now
-                hits.values.forEach { it.clear() }
+                samples.clear()
                 showOverlay()
             }
         }
@@ -205,6 +202,9 @@ class ShakeService : Service(), SensorEventListener {
     }
 
     private fun removeOverlay() {
+        // 关掉悬浮窗后 4 秒内不再触发，免得手还没停稳又弹出来
+        lastShake = System.currentTimeMillis() + 1500
+        samples.clear()
         overlay?.let { view ->
             runCatching { wm?.removeView(view) }
         }

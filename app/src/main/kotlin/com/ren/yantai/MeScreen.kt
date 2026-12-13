@@ -266,7 +266,7 @@ fun MeScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text("摇一摇速记", fontSize = Ty.body, color = T.ink2)
                                     Spacer(Modifier.height(3.dp))
-                                    Text("在任何应用里摇一摇，弹出速记悬浮窗。需要悬浮窗权限，打开开关时会带你去授权", fontSize = Ty.note, color = T.faint, lineHeight = 17.sp)
+                                    Text("在任何应用里摇一摇，弹出速记悬浮窗。有的应用里不弹，多半是系统拦了后台弹出：点下面按钮进应用设置，把「后台弹出界面」和「自启动」打开", fontSize = Ty.note, color = T.faint, lineHeight = 17.sp)
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Switch(shakeOn) {
@@ -286,7 +286,14 @@ fun MeScreen(
                                     onShakeToggle(!shakeOn)
                                 }
                             }
-                            Spacer(Modifier.height(4.dp))
+                            GhostButton("打开砚台的系统设置（后台弹出/自启动）") {
+                                val intent = android.content.Intent(
+                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.parse("package:" + ctx.packageName)
+                                )
+                                ctx.startActivity(intent)
+                            }
+                            Spacer(Modifier.height(10.dp))
                             Text(
                                 "速记、句子、梦、待读和引文都只存这台手机。导出会把它们拼成一段文字复制到剪贴板，你可以粘到任何地方留底。",
                                 fontSize = Ty.body, color = T.ink2, lineHeight = 22.sp
