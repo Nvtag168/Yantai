@@ -4,7 +4,7 @@ package com.ren.yantai
  * 更新日志：每发一版，在最前面加一条。写人话，不写实现。
  */
 
-const val CURRENT_VERSION = "v1.3.2.0"
+const val CURRENT_VERSION = "v1.3.2.1"
 
 data class Release(
     val version: String,
@@ -13,6 +13,11 @@ data class Release(
 )
 
 val RELEASES: List<Release> = listOf(
+    Release(
+        "v1.3.2.1", "12-13", listOf(
+            "修摇一摇写完一次就失灵：关掉悬浮窗后服务自己重新拉起来，不用再进一次砚台"
+        )
+    ),
     Release(
         "v1.3.2.0", "12-13", listOf(
             "摇一摇改成数次数：手腕摇满三下才弹悬浮窗，每摇一下震一下让你数得清"

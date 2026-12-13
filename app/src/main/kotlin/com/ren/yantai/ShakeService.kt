@@ -61,6 +61,12 @@ class ShakeService : Service(), SensorEventListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // 砚台被划掉时把自己重新拉起来，摇一摇不跟着死
+        runCatching { start(this) }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         sm.unregisterListener(this)
         removeOverlay()
@@ -231,6 +237,10 @@ class ShakeService : Service(), SensorEventListener {
         // 关掉悬浮窗后 4 秒内不再触发，免得手还没停稳又弹出来
         lastShake = System.currentTimeMillis() + 1500
         peaks.clear()
+        lastSign = 0
+        // 写完一次后服务容易被系统回收/传感器停摆，主动把自己重新拉起来，
+        // 不用等用户再进一次砚台才恢复
+        runCatching { start(this) }
         overlay?.let { view ->
             runCatching { wm?.removeView(view) }
         }
