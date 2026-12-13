@@ -477,10 +477,8 @@ fun MeScreen(
                                     Box(Modifier.fillMaxWidth().height(1.dp).background(T.rowLine))
                                     Spacer(Modifier.height(10.dp))
                                 }
-                                val expanded = i == 0 || openRel == rel.version
-                                Box(Modifier.fillMaxWidth().pressClickable {
-                                    if (i > 0) openRel = if (openRel == rel.version) null else rel.version
-                                }) {
+                                val expanded = true
+                                Box(Modifier.fillMaxWidth()) {
                                     Row(
                                         Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -494,9 +492,6 @@ fun MeScreen(
                                                 Spacer(Modifier.width(8.dp))
                                                 Text("最新", fontSize = Ty.note, color = T.seal)
                                             }
-                                        }
-                                        if (i > 0) {
-                                            Text(if (expanded) "收起" else "展开", fontSize = Ty.note, color = T.faint)
                                         }
                                     }
                                 }
