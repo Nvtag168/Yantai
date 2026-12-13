@@ -4,7 +4,7 @@ package com.ren.yantai
  * 更新日志：每发一版，在最前面加一条。写人话，不写实现。
  */
 
-const val CURRENT_VERSION = "v1.1.0.0"
+const val CURRENT_VERSION = "v1.1.0.1"
 
 data class Release(
     val version: String,
@@ -13,6 +13,11 @@ data class Release(
 )
 
 val RELEASES: List<Release> = listOf(
+    Release(
+        "v1.1.0.1", "12-13", listOf(
+            "宣纸底纹重做：不再是画出来的斜纹，换成真实宣纸的细密纸浆、长纤维和暖黄云絮"
+        )
+    ),
     Release(
         "v1.1.0.0", "12-13", listOf(
             "整屏换上宣纸底纹：云絮、纤维斜纹和纸边沉影，五页同一张纸",
