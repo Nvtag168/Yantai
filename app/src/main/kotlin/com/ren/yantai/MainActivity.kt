@@ -125,7 +125,9 @@ fun YantaiApp() {
             onDispose { }
         } else {
             val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-            val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            // 线性加速度已去掉重力，轻轻摇一摇的晃动就能看出来；没有这个传感器再退回普通加速度计
+            val linear = sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+            val accel = linear ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
             var lastShake = 0L
             val hits = ArrayDeque<Long>()
             val listener = object : SensorEventListener {
@@ -136,10 +138,11 @@ fun YantaiApp() {
                             e.values[2] * e.values[2]
                     )
                     val now = System.currentTimeMillis()
-                    // 一次甩动会连续产生几个高加速度采样，攒够 3 个才算，避免走路误触
-                    if (mag > 13.5f) {
+                    // 摇一摇的明显晃动：线性加速度超过 3.2 就记一次，0.8 秒内攒够 3 次触发
+                    val threshold = if (linear != null) 3.2f else 12.2f
+                    if (mag > threshold) {
                         hits.addLast(now)
-                        while (hits.isNotEmpty() && now - hits.first() > 600) hits.removeFirst()
+                        while (hits.isNotEmpty() && now - hits.first() > 800) hits.removeFirst()
                         if (hits.size >= 3 && now - lastShake > 1500) {
                             lastShake = now
                             hits.clear()
