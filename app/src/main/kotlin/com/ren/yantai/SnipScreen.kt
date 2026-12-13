@@ -31,6 +31,7 @@ fun SnipScreen(
     store: Store,
     draws: DrawStore,
     version: Int,
+    shakeSignal: Int,
     onChanged: () -> Unit,
     onSavePoem: (String, String, String) -> Unit
 ) {
@@ -41,6 +42,11 @@ fun SnipScreen(
     var tag by remember { mutableStateOf(Tags.all.first()) }
     var round by remember { mutableIntStateOf(0) }
     var showAll by remember { mutableStateOf(false) }
+
+    // 甩一甩：打开记一条
+    LaunchedEffect(shakeSignal) {
+        if (shakeSignal > 0) adding = true
+    }
 
     val snips = remember(version) { store.all() }
     val todayN = remember(version) { snips.count { isToday(it.time) } }

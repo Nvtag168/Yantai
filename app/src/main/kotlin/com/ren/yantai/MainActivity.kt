@@ -1,5 +1,10 @@
 package com.ren.yantai
 
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,6 +28,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
@@ -106,13 +113,40 @@ fun YantaiApp() {
     val draws = remember { DrawStore(ctx) }
     var version by remember { mutableIntStateOf(0) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var shakeSignal by remember { mutableIntStateOf(0) }
+    val haptic = LocalHapticFeedback.current
+
+    // 甩一甩速记：甩手机直接跳到速记页并打开「记一条」
+    DisposableEffect(Unit) {
+        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        var lastShake = 0L
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                val x = e.values[0] / SensorManager.GRAVITY_EARTH
+                val y = e.values[1] / SensorManager.GRAVITY_EARTH
+                val z = e.values[2] / SensorManager.GRAVITY_EARTH
+                val g = kotlin.math.sqrt(x * x + y * y + z * z)
+                val now = System.currentTimeMillis()
+                if (g > 2.7f && now - lastShake > 1500) {
+                    lastShake = now
+                    tab = 0
+                    shakeSignal++
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        if (accel != null) sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI)
+        onDispose { sm.unregisterListener(listener) }
+    }
 
     Box(Modifier.fillMaxSize().background(T.paper)) {
         XuanPaper()
         Box(Modifier.fillMaxSize()) {
             when (tab) {
                 0 -> key("snip") {
-                    SnipScreen(store, draws, version, { version++ }) { a, b, poem ->
+                    SnipScreen(store, draws, version, shakeSignal, { version++ }) { a, b, poem ->
                         store.add("【$a/$b】$poem", "句子")
                         version++
                     }
