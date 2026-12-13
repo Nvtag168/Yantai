@@ -39,9 +39,12 @@ class ShakeService : Service(), SensorEventListener {
     private var wm: WindowManager? = null
     private var overlay: View? = null
     private var lastShake = 0L
-    // 最近半秒的采样：(时间, 是否够格)。摇一摇是持续晃动，
-    // 要求半秒里大多数采样都够格，单次颠簸不算
-    private val samples = ArrayDeque<Pair<Long, Boolean>>()
+    // 数摇的次数：低通滤掉重力后，看主导方向的加速度正负反转，
+    // 每反转一次算摇一下，1.6 秒内摇满三下触发
+    private val gravity = FloatArray(3)
+    private var lastSign = 0
+    private var lastPeakAt = 0L
+    private val peaks = ArrayDeque<Long>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -66,21 +69,44 @@ class ShakeService : Service(), SensorEventListener {
 
     override fun onSensorChanged(e: SensorEvent) {
         if (overlay != null) return
-        // 息屏时不弹：手机在口袋里晃出悬浮窗只会误触，也没法写
         val pm = getSystemService(android.os.PowerManager::class.java)
         if (pm != null && !pm.isInteractive) return
-        val mag = kotlin.math.sqrt(
-            e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]
-        )
+        // 低通估重力，剩下的就是手摇出来的加速度
+        for (i in 0..2) gravity[i] = gravity[i] * 0.8f + e.values[i] * 0.2f
+        val lin = FloatArray(3) { e.values[it] - gravity[it] }
+        // 主导方向：三个轴里绝对值最大的那个
+        val axis = (0..2).maxByOrNull { kotlin.math.abs(lin[it]) } ?: 0
+        val v = lin[axis]
         val now = System.currentTimeMillis()
-        samples.addLast(now to (mag > 13.0f))
-        while (samples.isNotEmpty() && now - samples.first().first > 500) samples.removeFirst()
-        if (samples.size >= 6 && now - lastShake > 2500) {
-            val strong = samples.count { it.second }
-            if (strong >= 4 && strong * 4 >= samples.size * 3) {
-                lastShake = now
-                samples.clear()
-                showOverlay()
+        if (kotlin.math.abs(v) > 3.0f) {
+            val sign = if (v > 0) 1 else -1
+            if (lastSign != 0 && sign != lastSign && now - lastPeakAt > 120) {
+                lastPeakAt = now
+                peaks.addLast(now)
+                while (peaks.isNotEmpty() && now - peaks.first() > 1600) peaks.removeFirst()
+                buzz(30)
+                if (peaks.size >= 3 && now - lastShake > 2500) {
+                    lastShake = now
+                    peaks.clear()
+                    buzz(120)
+                    showOverlay()
+                }
+            }
+            lastSign = sign
+        }
+    }
+
+    private fun buzz(ms: Long) {
+        runCatching {
+            val vibrator = getSystemService(android.os.Vibrator::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                vibrator?.vibrate(
+                    android.os.VibrationEffect.createOneShot(
+                        ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE
+                    )
+                )
+            } else {
+                @Suppress("DEPRECATION") vibrator?.vibrate(ms)
             }
         }
     }
@@ -204,7 +230,7 @@ class ShakeService : Service(), SensorEventListener {
     private fun removeOverlay() {
         // 关掉悬浮窗后 4 秒内不再触发，免得手还没停稳又弹出来
         lastShake = System.currentTimeMillis() + 1500
-        samples.clear()
+        peaks.clear()
         overlay?.let { view ->
             runCatching { wm?.removeView(view) }
         }
