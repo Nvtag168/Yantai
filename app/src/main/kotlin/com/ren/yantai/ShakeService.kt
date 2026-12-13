@@ -75,12 +75,12 @@ class ShakeService : Service(), SensorEventListener {
             e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]
         )
         val now = System.currentTimeMillis()
-        val threshold = if (e.sensor.type == Sensor.TYPE_LINEAR_ACCELERATION) 2.2f else 11.8f
+        val threshold = if (e.sensor.type == Sensor.TYPE_LINEAR_ACCELERATION) 4.5f else 14.5f
         if (mag > threshold) {
             val own = hits.getOrPut(e.sensor.type) { ArrayDeque() }
             own.addLast(now)
-            while (own.isNotEmpty() && now - own.first() > 700) own.removeFirst()
-            if (own.size >= 2 && now - lastShake > 1500) {
+            while (own.isNotEmpty() && now - own.first() > 800) own.removeFirst()
+            if (own.size >= 3 && now - lastShake > 1500) {
                 lastShake = now
                 hits.values.forEach { it.clear() }
                 showOverlay()
