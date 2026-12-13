@@ -133,7 +133,12 @@ fun YantaiApp() {
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, shakeOn) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) syncShakeService()
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                // 悬浮窗可能在应用外往速记里存了新条目，回来先重读文件再刷新界面
+                store.reload()
+                version++
+                syncShakeService()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }

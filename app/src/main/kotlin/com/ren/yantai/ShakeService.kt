@@ -39,7 +39,9 @@ class ShakeService : Service(), SensorEventListener {
     private var wm: WindowManager? = null
     private var overlay: View? = null
     private var lastShake = 0L
-    private val hits = ArrayDeque<Long>()
+    // 两个传感器各记各的：共用一个计数的话，同一个晃动会被两个传感器各算一次，
+    // 等于一次颠簸就触发，太容易误触
+    private val hits = mutableMapOf<Int, ArrayDeque<Long>>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -66,17 +68,21 @@ class ShakeService : Service(), SensorEventListener {
 
     override fun onSensorChanged(e: SensorEvent) {
         if (overlay != null) return
+        // 息屏时不弹：手机在口袋里晃出悬浮窗只会误触，也没法写
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        if (pm != null && !pm.isInteractive) return
         val mag = kotlin.math.sqrt(
             e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]
         )
         val now = System.currentTimeMillis()
         val threshold = if (e.sensor.type == Sensor.TYPE_LINEAR_ACCELERATION) 2.2f else 11.8f
         if (mag > threshold) {
-            hits.addLast(now)
-            while (hits.isNotEmpty() && now - hits.first() > 700) hits.removeFirst()
-            if (hits.size >= 2 && now - lastShake > 1500) {
+            val own = hits.getOrPut(e.sensor.type) { ArrayDeque() }
+            own.addLast(now)
+            while (own.isNotEmpty() && now - own.first() > 700) own.removeFirst()
+            if (own.size >= 2 && now - lastShake > 1500) {
                 lastShake = now
-                hits.clear()
+                hits.values.forEach { it.clear() }
                 showOverlay()
             }
         }
@@ -188,7 +194,11 @@ class ShakeService : Service(), SensorEventListener {
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
         }
         overlay = card
-        windowManager.addView(card, params)
+        // 权限在检查之后被收回等情况不能让服务崩掉
+        if (runCatching { windowManager.addView(card, params) }.isFailure) {
+            overlay = null
+            return
+        }
         input.requestFocus()
         val imm = getSystemService(InputMethodManager::class.java)
         input.postDelayed({ imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT) }, 150)

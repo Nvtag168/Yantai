@@ -90,6 +90,15 @@ class Store(ctx: Context) {
     /** 全部碎片，新的在前 */
     fun all(): List<Snip> = load().sortedByDescending { it.time }
 
+    /**
+     * 丢掉内存缓存，下次读时重新读文件。
+     * 悬浮窗存速记走的是另一个 Store 实例、直接写文件；
+     * 主界面这个实例不重读的话看不到新条目，再写一次还会把悬浮窗存的覆盖掉。
+     */
+    fun reload() {
+        cache = null
+    }
+
     fun add(text: String, tag: String) {
         val t = text.trim()
         if (t.isEmpty()) return

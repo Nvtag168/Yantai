@@ -4,7 +4,7 @@ package com.ren.yantai
  * 更新日志：每发一版，在最前面加一条。写人话，不写实现。
  */
 
-const val CURRENT_VERSION = "v1.3.0.0"
+const val CURRENT_VERSION = "v1.3.0.1"
 
 data class Release(
     val version: String,
@@ -13,6 +13,12 @@ data class Release(
 )
 
 val RELEASES: List<Release> = listOf(
+    Release(
+        "v1.3.0.1", "12-13", listOf(
+            "修悬浮窗存下的速记：回到砚台能马上看到，不会被后来的编辑覆盖掉",
+            "摇一摇判定收紧一点减少误触，息屏时不再弹出悬浮窗"
+        )
+    ),
     Release(
         "v1.3.0.0", "12-13", listOf(
             "摇一摇速记改到应用外：在任何应用里摇一摇，弹出速记悬浮窗，写一句直接存下",
