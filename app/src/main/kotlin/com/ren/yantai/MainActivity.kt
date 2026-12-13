@@ -6,6 +6,8 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -125,9 +127,9 @@ fun YantaiApp() {
             onDispose { }
         } else {
             val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-            // 线性加速度已去掉重力，轻轻摇一摇的晃动就能看出来；没有这个传感器再退回普通加速度计
+            // 两个传感器一起听：线性加速度（去重力）+ 普通加速度计，哪个先够格哪个触发
             val linear = sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
-            val accel = linear ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
             var lastShake = 0L
             val hits = ArrayDeque<Long>()
             val listener = object : SensorEventListener {
@@ -138,12 +140,11 @@ fun YantaiApp() {
                             e.values[2] * e.values[2]
                     )
                     val now = System.currentTimeMillis()
-                    // 摇一摇的明显晃动：线性加速度超过 3.2 就记一次，0.8 秒内攒够 3 次触发
-                    val threshold = if (linear != null) 3.2f else 12.2f
+                    val threshold = if (e.sensor.type == Sensor.TYPE_LINEAR_ACCELERATION) 2.2f else 11.8f
                     if (mag > threshold) {
                         hits.addLast(now)
-                        while (hits.isNotEmpty() && now - hits.first() > 800) hits.removeFirst()
-                        if (hits.size >= 3 && now - lastShake > 1500) {
+                        while (hits.isNotEmpty() && now - hits.first() > 700) hits.removeFirst()
+                        if (hits.size >= 2 && now - lastShake > 1500) {
                             lastShake = now
                             hits.clear()
                             tab = 0
@@ -154,7 +155,9 @@ fun YantaiApp() {
                 }
                 override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
             }
-            if (accel != null) sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_GAME)
+            val handler = Handler(Looper.getMainLooper())
+            if (linear != null) sm.registerListener(listener, linear, SensorManager.SENSOR_DELAY_GAME, handler)
+            if (accel != null) sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_GAME, handler)
             onDispose { sm.unregisterListener(listener) }
         }
     }

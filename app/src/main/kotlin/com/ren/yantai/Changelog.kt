@@ -4,7 +4,7 @@ package com.ren.yantai
  * 更新日志：每发一版，在最前面加一条。写人话，不写实现。
  */
 
-const val CURRENT_VERSION = "v1.2.1.1"
+const val CURRENT_VERSION = "v1.2.1.2"
 
 data class Release(
     val version: String,
@@ -13,6 +13,11 @@ data class Release(
 )
 
 val RELEASES: List<Release> = listOf(
+    Release(
+        "v1.2.1.2", "12-13", listOf(
+            "摇一摇再修：两个传感器一起听、阈值再降，触发后自动滚到「记一条」输入框"
+        )
+    ),
     Release(
         "v1.2.1.1", "12-13", listOf(
             "甩一甩改成摇一摇：明显晃动就触发，不用大力甩"

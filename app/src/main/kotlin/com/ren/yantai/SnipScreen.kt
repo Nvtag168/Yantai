@@ -43,9 +43,14 @@ fun SnipScreen(
     var round by remember { mutableIntStateOf(0) }
     var showAll by remember { mutableStateOf(false) }
 
-    // 甩一甩：打开记一条
+    val scrollState = rememberScrollState()
+    // 摇一摇：打开记一条，并滚到输入框那儿，不然开了也看不见
     LaunchedEffect(shakeSignal) {
-        if (shakeSignal > 0) adding = true
+        if (shakeSignal > 0) {
+            adding = true
+            kotlinx.coroutines.delay(120)
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
     }
 
     val snips = remember(version) { store.all() }
@@ -55,7 +60,7 @@ fun SnipScreen(
     val drawN = remember(version) { draws.todayCount() }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
+        Modifier.fillMaxSize().verticalScroll(scrollState).padding(horizontal = 22.dp)
     ) {
         Spacer(Modifier.height(26.dp))
 
