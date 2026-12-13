@@ -272,7 +272,7 @@ fun MeScreen(
                         Spacer(Modifier.height(14.dp))
 
                         PaperCard {
-                            BlockTitle("数据")
+                            BlockTitle("功能")
                             Spacer(Modifier.height(4.dp))
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 10.dp),
@@ -310,6 +310,8 @@ fun MeScreen(
                                 ctx.startActivity(intent)
                             }
                             Spacer(Modifier.height(14.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(T.cline))
+                            Spacer(Modifier.height(14.dp))
                             Text("微信读书", fontSize = Ty.body, color = T.ink2)
                             Spacer(Modifier.height(3.dp))
                             Text(
@@ -323,6 +325,8 @@ fun MeScreen(
                                 onChange = { wereadKey = it; WeRead.setKey(ctx, it) },
                                 placeholder = "wrk- 开头的 Key"
                             )
+                            Spacer(Modifier.height(14.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(T.cline))
                             Spacer(Modifier.height(14.dp))
                             Text("抽灵感词库", fontSize = Ty.body, color = T.ink2)
                             Spacer(Modifier.height(3.dp))
@@ -362,9 +366,15 @@ fun MeScreen(
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(10.dp))
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+
+                        PaperCard {
+                            BlockTitle("数据")
+                            Spacer(Modifier.height(8.dp))
                             Text(
-                                "速记、句子、梦、待读和引文都只存这台手机。导出会把它们拼成一段文字复制到剪贴板，你可以粘到任何地方留底。",
+                                "速记、句子、待读和引文都只存这台手机。导出会把它们拼成一段文字复制到剪贴板，你可以粘到任何地方留底。",
                                 fontSize = Ty.body, color = T.ink2, lineHeight = 22.sp
                             )
                             Spacer(Modifier.height(12.dp))
@@ -448,27 +458,48 @@ fun MeScreen(
                         PaperCard {
                             BlockTitle("更新日志", CURRENT_VERSION)
                             Spacer(Modifier.height(12.dp))
+                            var openRel by remember { mutableStateOf<String?>(null) }
                             RELEASES.forEachIndexed { i, rel ->
                                 if (i > 0) {
                                     Box(Modifier.fillMaxWidth().height(1.dp).background(T.rowLine))
-                                    Spacer(Modifier.height(12.dp))
+                                    Spacer(Modifier.height(10.dp))
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(rel.version, fontSize = Ty.note, fontWeight = FontWeight.Bold, color = T.ac)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(rel.date, fontSize = Ty.note, color = T.faint)
+                                val expanded = i == 0 || openRel == rel.version
+                                Box(Modifier.fillMaxWidth().pressClickable {
+                                    if (i > 0) openRel = if (openRel == rel.version) null else rel.version
+                                }) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(rel.version, fontSize = Ty.note, fontWeight = FontWeight.Bold, color = T.ac)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(rel.date, fontSize = Ty.note, color = T.faint)
+                                            if (i == 0) {
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("最新", fontSize = Ty.note, color = T.seal)
+                                            }
+                                        }
+                                        if (i > 0) {
+                                            Text(if (expanded) "收起" else "展开", fontSize = Ty.note, color = T.faint)
+                                        }
+                                    }
                                 }
-                                Spacer(Modifier.height(5.dp))
-                                rel.points.forEach { pt ->
-                                    Row(Modifier.padding(bottom = 3.dp)) {
-                                        Text("·", fontSize = 13.sp, color = T.cline, modifier = Modifier.padding(end = 6.dp))
-                                        Text(pt, fontSize = 13.sp, color = T.ink2, lineHeight = 20.sp)
+                                if (expanded) {
+                                    Spacer(Modifier.height(5.dp))
+                                    rel.points.forEach { pt ->
+                                        Row(Modifier.padding(bottom = 3.dp)) {
+                                            Text("·", fontSize = 13.sp, color = T.cline, modifier = Modifier.padding(end = 6.dp))
+                                            Text(pt, fontSize = 13.sp, color = T.ink2, lineHeight = 20.sp)
+                                        }
                                     }
                                 }
                                 Spacer(Modifier.height(10.dp))
                             }
                             Box(Modifier.fillMaxWidth().height(1.dp).background(T.rowLine))
-                            Spacer(Modifier.height(12.dp))
+                                    Spacer(Modifier.height(12.dp))
                             Text(
                                 "砚台 · 写给你的，也写给自己的。数据只存这台手机，不上传。",
                                 fontSize = 12.sp, color = T.mut, lineHeight = 18.sp
