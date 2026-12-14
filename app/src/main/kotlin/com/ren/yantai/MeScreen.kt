@@ -39,13 +39,32 @@ fun MeScreen(
     mines: MineStore,
     version: Int,
     shakeOn: Boolean,
+    shakeSens: Int,
     onShakeToggle: (Boolean) -> Unit,
+    onShakeSens: (Int) -> Unit,
     onChanged: () -> Unit
 ) {
     var sheet by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
     val clip = LocalClipboardManager.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    // 每次回到界面（version 变化）都重新对一遍权限，去系统里开完回来状态就是新的
+    val canOverlay = remember(version) { android.provider.Settings.canDrawOverlays(ctx) }
+    val notifOn = remember(version) {
+        androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+    }
+    val ignoringBattery = remember(version) {
+        (ctx.getSystemService(android.os.PowerManager::class.java))
+            ?.isIgnoringBatteryOptimizations(ctx.packageName) == true
+    }
+    fun openSystem(intent: android.content.Intent) {
+        runCatching {
+            if (ctx !is android.app.Activity) {
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+        }.onFailure { toast = "打不开这个系统页，去 设置 → 应用 → 砚台 里手动开" }
+    }
     val monthLabel = remember {
         java.text.SimpleDateFormat("M月", java.util.Locale.CHINA).format(java.util.Date())
     }
@@ -286,12 +305,13 @@ fun MeScreen(
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Switch(shakeOn) {
-                                    if (!shakeOn && !android.provider.Settings.canDrawOverlays(ctx)) {
-                                        val intent = android.content.Intent(
-                                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            android.net.Uri.parse("package:" + ctx.packageName)
+                                    if (!shakeOn && !canOverlay) {
+                                        openSystem(
+                                            android.content.Intent(
+                                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                android.net.Uri.parse("package:" + ctx.packageName)
+                                            )
                                         )
-                                        ctx.startActivity(intent)
                                         toast = "先允许砚台显示悬浮窗，回来再打开开关"
                                     }
                                     if (!shakeOn && android.os.Build.VERSION.SDK_INT >= 33) {
@@ -302,12 +322,78 @@ fun MeScreen(
                                     onShakeToggle(!shakeOn)
                                 }
                             }
-                            GhostButton("不弹？去开后台弹出和自启动") {
-                                val intent = android.content.Intent(
-                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    android.net.Uri.parse("package:" + ctx.packageName)
+
+                            // 灵敏度：摇不出来往「灵」调，容易误弹往「稳」调
+                            Row(
+                                Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("灵敏度", fontSize = Ty.body, color = T.ink2)
+                                Spacer(Modifier.weight(1f))
+                                ShakeConfig.levelNames.forEachIndexed { i, name ->
+                                    Box(Modifier.pressClickable { onShakeSens(i) }) {
+                                        Tag(name, accent = shakeSens == i)
+                                    }
+                                    if (i != ShakeConfig.levelNames.lastIndex) {
+                                        Spacer(Modifier.width(8.dp))
+                                    }
+                                }
+                            }
+                            Text(
+                                "摇不出来选「灵」，走路颠簸也乱弹选「稳」。",
+                                fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                            )
+
+                            Spacer(Modifier.height(14.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(T.cline))
+                            Spacer(Modifier.height(12.dp))
+
+                            Text("要哪些权限", fontSize = Ty.body, color = T.ink2)
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                "少一项都可能摇不出来，前两项最关键。点右边直接进系统页。",
+                                fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            PermRow("悬浮窗", canOverlay) {
+                                openSystem(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        android.net.Uri.parse("package:" + ctx.packageName)
+                                    )
                                 )
-                                ctx.startActivity(intent)
+                            }
+                            PermRow("通知", notifOn) {
+                                openSystem(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                                    ).putExtra(
+                                        android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName
+                                    )
+                                )
+                            }
+                            PermRow("后台运行（忽略电池优化）", ignoringBattery) {
+                                openSystem(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                        android.net.Uri.parse("package:" + ctx.packageName)
+                                    )
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "自启动在 设置 → 应用 → 砚台 里：小米是「自启动」和「后台弹出界面」，" +
+                                    "华为是「应用启动管理」，OPPO / vivo 是「自启动 · 后台运行」，都要打开。",
+                                fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            GhostButton("打开砚台的系统设置页（应用信息）") {
+                                openSystem(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:" + ctx.packageName)
+                                    )
+                                )
                             }
                             Spacer(Modifier.height(14.dp))
                             Box(Modifier.fillMaxWidth().height(1.dp).background(T.cline))
@@ -523,9 +609,26 @@ fun MeScreen(
     }
 }
 
+/** 权限一行：左边名字和状态，右边一颗「去开 / 再看」的药丸 */
 @Composable
-private fun StatCell(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(
+private fun PermRow(name: String, ok: Boolean, onGo: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, fontSize = Ty.body, color = T.ink2, lineHeight = 19.sp)
+            Text(if (ok) "已开" else "未开", fontSize = Ty.note, color = if (ok) T.faint else T.ac)
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.pressClickable { onGo() }) {
+            Tag(if (ok) "再看" else "去开", accent = !ok)
+        }
+    }
+}
+
+@Composable
+private fun StatCell(value: String, label: String, modifier: Modifier = Modifier) {    Column(
         modifier.height(92.dp).clip(RoundedCornerShape(T.rIn))
             .background(T.card)
             .border(1.dp, T.cline, RoundedCornerShape(T.rIn))

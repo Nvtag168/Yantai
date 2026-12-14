@@ -1,6 +1,5 @@
 package com.ren.yantai
 
-import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -115,8 +114,8 @@ fun YantaiApp() {
     var version by remember { mutableIntStateOf(0) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var shakeSignal by remember { mutableIntStateOf(0) }
-    val prefs = remember { ctx.getSharedPreferences("yantai_prefs", Context.MODE_PRIVATE) }
-    var shakeOn by remember { mutableStateOf(prefs.getBoolean("shake_snip", true)) }
+    var shakeOn by remember { mutableStateOf(ShakeConfig.enabled(ctx)) }
+    var shakeSens by remember { mutableIntStateOf(ShakeConfig.sensitivity(ctx)) }
     val haptic = LocalHapticFeedback.current
 
     // 摇一摇速记在应用外由前台服务监听，摇出悬浮窗；这里只负责开关服务
@@ -163,9 +162,14 @@ fun YantaiApp() {
                     CiteScreen(cites, lines, version) { version++ }
                 }
                 else -> key("me") {
-                    MeScreen(store, lines, dreams, keeps, cites, draws, mines, version, shakeOn, { on ->
+                    MeScreen(store, lines, dreams, keeps, cites, draws, mines, version, shakeOn, shakeSens, { on ->
                         shakeOn = on
-                        prefs.edit().putBoolean("shake_snip", on).apply()
+                        ShakeConfig.setEnabled(ctx, on)
+                    }, { level ->
+                        shakeSens = level
+                        ShakeConfig.setSensitivity(ctx, level)
+                        // 让服务换一套判定参数
+                        syncShakeService()
                     }) { version++ }
                 }
             }
