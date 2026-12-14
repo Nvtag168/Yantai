@@ -117,21 +117,20 @@ fun YantaiApp() {
     var shakeOn by remember { mutableStateOf(ShakeConfig.enabled(ctx)) }
     var shakeSens by remember { mutableIntStateOf(ShakeConfig.sensitivity(ctx)) }
     var ballOn by remember { mutableStateOf(ShakeConfig.ballEnabled(ctx)) }
+    var notifOn by remember { mutableStateOf(ShakeConfig.notifEnabled(ctx)) }
     val haptic = LocalHapticFeedback.current
 
-    // 摇一摇速记在应用外由前台服务监听，摇出悬浮窗；这里只负责开关服务。
-    // 悬浮球也住在同一个服务里，所以任一个开着服务就得活着
+    // 速记通知 / 摇一摇 / 悬浮球都住在同一个前台服务里：开着一个服务就活着，全关才停。
+    // 速记通知是主入口，不依赖摇一摇；摇一摇和悬浮球还要悬浮窗权限才使得上劲
     fun syncShakeService() {
-        if ((shakeOn || ballOn) && android.provider.Settings.canDrawOverlays(ctx)) {
-            ShakeService.start(ctx)
-        } else {
-            ShakeService.stop(ctx)
-        }
+        val canOverlay = android.provider.Settings.canDrawOverlays(ctx)
+        val alive = notifOn || ((shakeOn || ballOn) && canOverlay)
+        if (alive) ShakeService.start(ctx) else ShakeService.stop(ctx)
     }
-    LaunchedEffect(shakeOn, ballOn) { syncShakeService() }
+    LaunchedEffect(notifOn, shakeOn, ballOn) { syncShakeService() }
     // 从悬浮窗授权页回来时再对一次，不然刚授权完服务还没起来
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, shakeOn) {
+    DisposableEffect(lifecycleOwner, shakeOn, ballOn, notifOn) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 // 悬浮窗可能在应用外往速记里存了新条目，回来先重读文件再刷新界面
@@ -175,6 +174,9 @@ fun YantaiApp() {
                     }, ballOn, { on ->
                         ballOn = on
                         ShakeConfig.setBallEnabled(ctx, on)
+                    }, notifOn, { on ->
+                        notifOn = on
+                        ShakeConfig.setNotifEnabled(ctx, on)
                     }) { version++ }
                 }
             }

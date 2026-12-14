@@ -56,7 +56,11 @@ import kotlin.math.sqrt
  * 判定参数集中在 ShakeConfig.tuning()。
  *
  * 除了摇一摇，还挂了另外三个快捷入口，浮层都是这里同一个：通知栏上的「速记」按钮、
- * 控制中心的磁贴、屏幕边缘的悬浮球。它们只是用 ACTION_QUICK_NOTE 把服务叫起来弹浮层。
+ * 控制中心的磁贴、屏幕边缘的悬浮球。通知和磁贴要先经过 QuickNoteProxyActivity 那一帧透明页，
+ * 好让通知栏 / 控制中心收起来；三条路最后都走 ACTION_QUICK_NOTE 把浮层弹出来。
+ *
+ * 服务活着的条件：速记通知 / 摇一摇 / 悬浮球，三个里开着一个就活着，全关才收工。
+ * 速记通知是主入口，和摇一摇没有关系：摇一摇关掉，通知照旧挂着。
  */
 class ShakeService : Service(), SensorEventListener {
 
@@ -72,8 +76,8 @@ class ShakeService : Service(), SensorEventListener {
     private var ball: View? = null
     private var ballWm: WindowManager? = null
 
-    // 摇一摇自己的开关。悬浮球单独开着时服务也会活着，但这时不能靠摇动弹窗
-    private var shakeEnabled = true
+    // 摇一摇自己的开关。速记通知 / 悬浮球单独开着时服务也会活着，但这时不能靠摇动弹窗
+    private var shakeEnabled = false
 
     // 真正的值在 onCreate 里读：属性初始化时 Context 还没挂上
     private var tuning = ShakeTuning(
@@ -135,7 +139,7 @@ class ShakeService : Service(), SensorEventListener {
     private val watchdog = object : Runnable {
         override fun run() {
             val now = SystemClock.elapsedRealtime()
-            if (overlay == null && screenOn && now - lastEventAt > 15_000L) {
+            if (shakeEnabled && overlay == null && screenOn && now - lastEventAt > 15_000L) {
                 dbg("watchdog: no sensor data for ${now - lastEventAt}ms, re-register")
                 registerSensor()
             }
@@ -151,7 +155,7 @@ class ShakeService : Service(), SensorEventListener {
         shakeEnabled = ShakeConfig.enabled(this)
         tuning = ShakeConfig.tuning(this)
         dbg("service create sens=${ShakeConfig.sensitivity(this)} tuning=$tuning")
-        startForeground(NOTIF_ID, buildNotification())
+        postForegroundNotification()
         sm = getSystemService(SensorManager::class.java)
         screenOn = getSystemService(PowerManager::class.java)?.isInteractive == true
         dbg("service create screenOn=$screenOn overlayOk=${Settings.canDrawOverlays(this)}")
@@ -166,27 +170,25 @@ class ShakeService : Service(), SensorEventListener {
                 registerReceiver(screenReceiver, filter)
             }
         }
-        registerSensor()
+        syncSensor()
         handler.postDelayed(watchdog, 30_000L)
         syncBall()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // 开机自启 / 系统重启服务时 intent 是 null，这时要按设置决定还开不开。
-        // 摇一摇和悬浮球各是自己一条命，两个都关才收工
+        // 速记通知、摇一摇、悬浮球各是自己一条命，三个都关才收工
         shakeEnabled = ShakeConfig.enabled(this)
-        if (!shakeEnabled && !ShakeConfig.ballEnabled(this)) {
+        val notifOn = ShakeConfig.notifEnabled(this)
+        if (!notifOn && !shakeEnabled && !ShakeConfig.ballEnabled(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
         // 齿轮里改了灵敏度 / 开关了悬浮球会再 start 一次，顺手把参数和球换掉
         tuning = ShakeConfig.tuning(this)
-        // 从主界面进来时权限可能刚变过，刷新通知上的提示
-        if (intent != null) {
-            runCatching {
-                getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification())
-            }
-        }
+        // 从主界面进来时权限可能刚变过，刷新通知上的提示（开关变了也换一条）
+        postForegroundNotification()
+        syncSensor()
         syncBall()
         if (intent?.action == ACTION_QUICK_NOTE) openQuickNote()
         return START_STICKY
@@ -194,8 +196,7 @@ class ShakeService : Service(), SensorEventListener {
 
     override fun onDestroy() {
         handler.removeCallbacks(watchdog)
-        sm.unregisterListener(this)
-        releaseWakeLock()
+        releaseSensor()
         runCatching { unregisterReceiver(screenReceiver) }
         dismissOverlay()
         removeBall()
@@ -218,6 +219,20 @@ class ShakeService : Service(), SensorEventListener {
             dbg("wakelock release")
         }
         wakeLock = null
+    }
+
+    /** 摇一摇关着就不该偷听传感器：监听和唤醒锁都按开关走，省电也少一项被系统盯上的理由 */
+    private fun syncSensor() {
+        if (!shakeEnabled) {
+            releaseSensor()
+            return
+        }
+        registerSensor()
+    }
+
+    private fun releaseSensor() {
+        runCatching { sm.unregisterListener(this) }
+        releaseWakeLock()
     }
 
     private fun registerSensor() {
@@ -432,39 +447,67 @@ class ShakeService : Service(), SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-    private fun buildNotification(): Notification {
-        val nm = getSystemService(NotificationManager::class.java)
+    /**
+     * 挂前台通知。速记通知开着时是那条带「速记」按钮的正经通知；
+     * 关掉了但摇一摇 / 悬浮球还要服务活着时，退成一条最低优先级的「保持运行」，
+     * 系统不显示图标、只在通知栏里躺着——前台服务本来就必须带一条通知。
+     */
+    private fun postForegroundNotification() {
+        val full = ShakeConfig.notifEnabled(this)
+        startForeground(if (full) NOTIF_ID else NOTIF_QUIET_ID, buildNotification(full))
+        // 换了另一条就撤掉旧的，通知栏里不留两条
+        runCatching {
+            getSystemService(NotificationManager::class.java)
+                .cancel(if (full) NOTIF_QUIET_ID else NOTIF_ID)
+        }
+    }
+
+    private fun buildNotification(full: Boolean): Notification {
         if (Build.VERSION.SDK_INT >= 26) {
+            val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "摇一摇速记", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, "速记通知", NotificationManager.IMPORTANCE_LOW)
             )
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_QUIET, "速记后台运行", NotificationManager.IMPORTANCE_MIN)
+            )
+        }
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, if (full) CHANNEL else CHANNEL_QUIET)
+        } else {
+            @Suppress("DEPRECATION") Notification.Builder(this)
         }
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE
         )
-        // 通知上的「速记」：直接把服务叫起来弹同一个浮层，不经过界面
-        val note = PendingIntent.getService(
-            this, 1,
-            Intent(this, ShakeService::class.java).setAction(ACTION_QUICK_NOTE),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val builder = if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(this, CHANNEL)
-        } else {
-            @Suppress("DEPRECATION") Notification.Builder(this)
-        }
-        val lacking = !Settings.canDrawOverlays(this)
-        return builder
-            .setContentTitle("砚台 · 摇一摇速记开着")
-            .setContentText(
-                if (lacking) "还差悬浮窗权限：砚台 → 我的 → 齿轮 → 悬浮窗「去开」"
-                else "在任何应用里摇一摇，或点下面的「速记」"
-            )
+        builder
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentIntent(open)
             .setOngoing(true)
             .setShowWhen(false)
+
+        if (!full) {
+            return builder
+                .setContentTitle("砚台速记在后台")
+                .setContentText("速记通知关着；这条只是让摇一摇 / 悬浮球的服务活着")
+                .build()
+        }
+
+        // 通知上的「速记」：走那个一帧透明页，通知栏跟着收起来，浮层不会被面板压住
+        val note = PendingIntent.getActivity(
+            this, 1,
+            Intent(this, QuickNoteProxyActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val lacking = !Settings.canDrawOverlays(this)
+        return builder
+            .setContentTitle("砚台 · 速记")
+            .setContentText(
+                if (lacking) "还差悬浮窗权限：砚台 → 我的 → 齿轮 → 悬浮窗「去开」"
+                else "点下面的「速记」，在任何应用里写一句"
+            )
             .addAction(
                 Notification.Action.Builder(
                     Icon.createWithResource(this, android.R.drawable.ic_menu_edit), "速记", note
@@ -732,7 +775,10 @@ class ShakeService : Service(), SensorEventListener {
 
     companion object {
         private const val CHANNEL = "shake_snip"
+        /** 速记通知关着、但服务还得活着时用的静默通道 */
+        private const val CHANNEL_QUIET = "quick_note_quiet"
         private const val NOTIF_ID = 42
+        private const val NOTIF_QUIET_ID = 43
 
         /** 快捷入口用的一条指令：服务收到就把浮层弹出来 */
         const val ACTION_QUICK_NOTE = "com.ren.yantai.action.QUICK_NOTE"

@@ -44,6 +44,8 @@ fun MeScreen(
     onShakeSens: (Int) -> Unit,
     ballOn: Boolean,
     onBallToggle: (Boolean) -> Unit,
+    notifOn: Boolean,
+    onNotifToggle: (Boolean) -> Unit,
     onChanged: () -> Unit
 ) {
     var sheet by remember { mutableStateOf(false) }
@@ -58,6 +60,16 @@ fun MeScreen(
     val ignoringBattery = remember(version) {
         (ctx.getSystemService(android.os.PowerManager::class.java))
             ?.isIgnoringBatteryOptimizations(ctx.packageName) == true
+    }
+    // 控制中心里有没有「速记」磁贴：主看磁贴自己被系统绑定时记下的标记
+    // （onTileAdded / onStartListening 才会触发），再顺手对一下系统的磁贴列表。
+    // 直接读那份列表有的 ROM 不让，读不到就只认标记。
+    val tileAdded = remember(version) {
+        ShakeConfig.tileAdded(ctx) || runCatching {
+            listOf("sysui_qs_tiles", "qs_tiles").firstNotNullOfOrNull { key ->
+                android.provider.Settings.Secure.getString(ctx.contentResolver, key)
+            }
+        }.getOrNull()?.contains("QuickNoteTile") == true
     }
     fun openSystem(intent: android.content.Intent) {
         runCatching {
@@ -293,56 +305,37 @@ fun MeScreen(
                         Spacer(Modifier.height(14.dp))
 
                         PaperCard {
-                            BlockTitle("功能")
+                            BlockTitle("速记的三个入口")
                             Spacer(Modifier.height(4.dp))
+
+                            // ① 常驻通知：速记的主入口，和摇一摇无关
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("摇一摇速记", fontSize = Ty.body, color = T.ink2)
+                                    Text("速记通知", fontSize = Ty.body, color = T.ink2)
                                     Spacer(Modifier.height(3.dp))
-                                    Text("在别的 App 里摇一摇，弹出速记窗", fontSize = Ty.note, color = T.faint, lineHeight = 17.sp)
+                                    Text(
+                                        if (notifOn) "通知栏常驻一条，点上面的「速记」就能写一句，跟摇一摇开不开无关"
+                                        else "关着：通知栏里没有「速记」按钮",
+                                        fontSize = Ty.note, color = if (notifOn) T.faint else T.ac,
+                                        lineHeight = 17.sp
+                                    )
                                 }
                                 Spacer(Modifier.width(12.dp))
-                                Switch(shakeOn) {
-                                    if (!shakeOn && !canOverlay) {
-                                        openSystem(
-                                            android.content.Intent(
-                                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                android.net.Uri.parse("package:" + ctx.packageName)
-                                            )
-                                        )
-                                        toast = "先允许砚台显示悬浮窗，回来再打开开关"
-                                    }
-                                    if (!shakeOn && android.os.Build.VERSION.SDK_INT >= 33) {
+                                Switch(notifOn) {
+                                    if (!notifOn && android.os.Build.VERSION.SDK_INT >= 33) {
                                         (ctx as? android.app.Activity)?.requestPermissions(
                                             arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7
                                         )
                                     }
-                                    onShakeToggle(!shakeOn)
-                                }
-                            }
-
-                            // 灵敏度：摇不出来往「灵」调，容易误弹往「稳」调
-                            Row(
-                                Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("灵敏度", fontSize = Ty.body, color = T.ink2)
-                                Spacer(Modifier.weight(1f))
-                                ShakeConfig.levelNames.forEachIndexed { i, name ->
-                                    Box(Modifier.pressClickable { onShakeSens(i) }) {
-                                        Tag(name, accent = shakeSens == i)
-                                    }
-                                    if (i != ShakeConfig.levelNames.lastIndex) {
-                                        Spacer(Modifier.width(8.dp))
-                                    }
+                                    onNotifToggle(!notifOn)
                                 }
                             }
                             Text(
-                                "摇不出来选「灵」，走路颠簸也乱弹选「稳」。",
+                                "关掉之后通知栏就干净了；摇一摇和悬浮球也关着时，后台服务会一起停。",
                                 fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
                             )
 
@@ -350,7 +343,40 @@ fun MeScreen(
                             Box(Modifier.fillMaxWidth().height(1.dp).background(T.cline))
                             Spacer(Modifier.height(12.dp))
 
-                            // 悬浮球：默认关，开了在屏幕边上常驻一个「记」，点一下就是速记窗
+                            // ② 控制中心磁贴：状态来自磁贴自己的绑定回调
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("控制中心磁贴", fontSize = Ty.body, color = T.ink2)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        if (tileAdded) "已经加进控制中心了，下拉点「速记」就是速记窗"
+                                        else "还没加进控制中心",
+                                        fontSize = Ty.note,
+                                        color = if (tileAdded) T.faint else T.ac,
+                                        lineHeight = 17.sp
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Tag(
+                                    if (tileAdded) "已加入" else "未加入",
+                                    accent = !tileAdded
+                                )
+                            }
+                            Text(
+                                "加进去的办法：下拉通知栏 → 点右上角的编辑（铅笔）→ 把「速记」拖到上面。" +
+                                    "系统没给应用直接打开编辑页的口子，这一步只能手动拖一次；拖完回来看，这里就变成「已加入」。",
+                                fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                            )
+
+                            Spacer(Modifier.height(14.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(T.cline))
+                            Spacer(Modifier.height(12.dp))
+
+                            // ③ 悬浮球：默认关，开了在屏幕边上常驻一个「记」，点一下就是速记窗
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -379,9 +405,82 @@ fun MeScreen(
                                 }
                             }
                             Text(
-                                "通知栏的「速记」按钮、控制中心的「速记」磁贴也是同一个窗。",
+                                "上面三样弹的是同一个速记窗，写进去的都在速记页里。",
                                 fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
                             )
+
+                            Spacer(Modifier.height(14.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(T.cline))
+                            Spacer(Modifier.height(12.dp))
+
+                            // 摇一摇：留着，但这一版默认关，也不再推荐
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("摇一摇速记（不推荐）", fontSize = Ty.body, color = T.ink2)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        "在别的 App 里摇手机，弹出速记窗",
+                                        fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Switch(shakeOn) {
+                                    if (!shakeOn && !canOverlay) {
+                                        openSystem(
+                                            android.content.Intent(
+                                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                android.net.Uri.parse("package:" + ctx.packageName)
+                                            )
+                                        )
+                                        toast = "先允许砚台显示悬浮窗，回来再打开开关"
+                                    }
+                                    if (!shakeOn && android.os.Build.VERSION.SDK_INT >= 33) {
+                                        (ctx as? android.app.Activity)?.requestPermissions(
+                                            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7
+                                        )
+                                    }
+                                    onShakeToggle(!shakeOn)
+                                }
+                            }
+                            Text(
+                                "这个机型（vivo / iQOO 这类）会把在后台听传感器的进程冻住，摇一摇经常在锁屏或别的 App 里失灵，" +
+                                    "这一版默认关掉、也不打算再绕系统。要用上面的通知、磁贴、小球就够了。",
+                                fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                            )
+
+                            // 灵敏度只在摇一摇开着时才有意义
+                            if (shakeOn) {
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("灵敏度", fontSize = Ty.body, color = T.ink2)
+                                    Spacer(Modifier.weight(1f))
+                                    ShakeConfig.levelNames.forEachIndexed { i, name ->
+                                        Box(Modifier.pressClickable { onShakeSens(i) }) {
+                                            Tag(name, accent = shakeSens == i)
+                                        }
+                                        if (i != ShakeConfig.levelNames.lastIndex) {
+                                            Spacer(Modifier.width(8.dp))
+                                        }
+                                    }
+                                }
+                                Text(
+                                    "摇不出来选「灵」，走路颠簸也乱弹选「稳」。",
+                                    fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                                )
+                            } else {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "灵敏度：摇一摇关着，打开开关后才能调。",
+                                    fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                                )
+                            }
 
                             Spacer(Modifier.height(14.dp))
                             Box(Modifier.fillMaxWidth().height(1.dp).background(T.cline))
@@ -390,7 +489,7 @@ fun MeScreen(
                             Text("要哪些权限", fontSize = Ty.body, color = T.ink2)
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                "少一项都可能摇不出来，前两项最关键。点右边直接进系统页。",
+                                "速记通知要通知权限；磁贴、悬浮球、摇一摇要悬浮窗权限。点右边直接进系统页。",
                                 fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
                             )
                             Spacer(Modifier.height(4.dp))

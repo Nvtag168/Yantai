@@ -35,8 +35,10 @@ data class ShakeTuning(
 object ShakeConfig {
     private const val PREFS = "yantai_prefs"
     private const val KEY_ON = "shake_snip"
+    private const val KEY_NOTIF = "quick_note_notif"
     private const val KEY_SENS = "shake_sensitivity"
     private const val KEY_BALL = "quick_note_ball"
+    private const val KEY_TILE = "quick_note_tile"
     private const val KEY_BALL_X = "quick_note_ball_x"
     private const val KEY_BALL_Y = "quick_note_ball_y"
 
@@ -50,10 +52,33 @@ object ShakeConfig {
     private fun prefs(ctx: Context) =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun enabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_ON, true)
+    /** 摇一摇：默认关。这台机型会把后台进程冻住，不推荐打开 */
+    fun enabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_ON, false)
 
     fun setEnabled(ctx: Context, on: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_ON, on).apply()
+    }
+
+    /**
+     * 常驻速记通知：默认开。
+     * 它是速记的主入口——通知上的「速记」按钮和摇一摇无关，只要它开着服务就一直挂着通知。
+     */
+    fun notifEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_NOTIF, true)
+
+    fun setNotifEnabled(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_NOTIF, on).apply()
+    }
+
+    /**
+     * 控制中心的「速记」磁贴有没有加进去。
+     * 系统只在这个磁贴真的躺在面板里时才绑定它（onTileAdded / onStartListening），
+     * 所以这个标记跟着那几个回调记，设置页靠它显示状态；直接读系统那份磁贴列表
+     * 在这台机器上是被拒的。
+     */
+    fun tileAdded(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_TILE, false)
+
+    fun setTileAdded(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_TILE, on).apply()
     }
 
     fun sensitivity(ctx: Context): Int =
