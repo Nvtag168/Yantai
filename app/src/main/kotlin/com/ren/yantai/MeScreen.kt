@@ -54,7 +54,8 @@ fun MeScreen(
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // 每次回到界面（version 变化）都重新对一遍权限，去系统里开完回来状态就是新的
     val canOverlay = remember(version) { android.provider.Settings.canDrawOverlays(ctx) }
-    val notifOn = remember(version) {
+    // 系统层面的通知权限（和下面「速记通知」那个开关不是一回事，别重名）
+    val notifAllowed = remember(version) {
         androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
     }
     val ignoringBattery = remember(version) {
@@ -353,7 +354,7 @@ fun MeScreen(
                                     Text("控制中心磁贴", fontSize = Ty.body, color = T.ink2)
                                     Spacer(Modifier.height(3.dp))
                                     Text(
-                                        if (tileAdded) "已经加进控制中心了，下拉点「速记」就是速记窗"
+                                        if (tileAdded) "已经加进控制中心了，下拉点「速记」直接开全屏速记页"
                                         else "还没加进控制中心",
                                         fontSize = Ty.note,
                                         color = if (tileAdded) T.faint else T.ac,
@@ -405,7 +406,7 @@ fun MeScreen(
                                 }
                             }
                             Text(
-                                "上面三样弹的是同一个速记窗，写进去的都在速记页里。",
+                                "写进去的都在速记页里：磁贴开的是全屏页，通知按钮和悬浮球弹的还是浮窗。",
                                 fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
                             )
 
@@ -489,7 +490,7 @@ fun MeScreen(
                             Text("要哪些权限", fontSize = Ty.body, color = T.ink2)
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                "速记通知要通知权限；磁贴、悬浮球、摇一摇要悬浮窗权限。点右边直接进系统页。",
+                                "速记通知要通知权限；悬浮球、摇一摇要悬浮窗权限，磁贴不用。点右边直接进系统页。",
                                 fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
                             )
                             Spacer(Modifier.height(4.dp))
@@ -501,7 +502,7 @@ fun MeScreen(
                                     )
                                 )
                             }
-                            PermRow("通知", notifOn) {
+                            PermRow("通知", notifAllowed) {
                                 openSystem(
                                     android.content.Intent(
                                         android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS

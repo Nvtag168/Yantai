@@ -56,8 +56,9 @@ import kotlin.math.sqrt
  * 判定参数集中在 ShakeConfig.tuning()。
  *
  * 除了摇一摇，还挂了另外三个快捷入口，浮层都是这里同一个：通知栏上的「速记」按钮、
- * 控制中心的磁贴、屏幕边缘的悬浮球。通知和磁贴要先经过 QuickNoteProxyActivity 那一帧透明页，
- * 好让通知栏 / 控制中心收起来；三条路最后都走 ACTION_QUICK_NOTE 把浮层弹出来。
+ * 控制中心的磁贴、屏幕边缘的悬浮球。通知按钮要先经过 QuickNoteProxyActivity 那一帧透明页，
+ * 好让通知栏收起来；磁贴直接开 QuickNoteActivity 全屏页，不经过这里；
+ * 通知和悬浮球最后都走 ACTION_QUICK_NOTE 把浮层弹出来。
  *
  * 服务活着的条件：速记通知 / 摇一摇 / 悬浮球，三个里开着一个就活着，全关才收工。
  * 速记通知是主入口，和摇一摇没有关系：摇一摇关掉，通知照旧挂着。
@@ -516,7 +517,7 @@ class ShakeService : Service(), SensorEventListener {
             .build()
     }
 
-    /** 通知按钮、磁贴、悬浮球共用这一个出口：没权限就明说，不做成点了没反应 */
+    /** 通知按钮、悬浮球共用这一个出口：没权限就明说，不做成点了没反应 */
     private fun openQuickNote() {
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(
@@ -819,7 +820,7 @@ class ShakeService : Service(), SensorEventListener {
             ctx.stopService(Intent(ctx, ShakeService::class.java))
         }
 
-        /** 通知按钮 / 磁贴 / 悬浮球都走这条：叫起服务来弹同一个浮层 */
+        /** 通知按钮 / 悬浮球都走这条：叫起服务来弹同一个浮层 */
         fun quickNote(ctx: Context) {
             val intent = Intent(ctx, ShakeService::class.java).setAction(ACTION_QUICK_NOTE)
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(intent)

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 磁贴专用的一帧透明页：不画背景、不做转场，开起来就把速记浮层叫出来，然后立刻退场 -->
+    <!-- 通知栏「速记」按钮的一帧透明页：不画背景、不做转场，开起来就把速记浮层叫出来，然后立刻退场 -->
     <style name="ProxyTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsTranslucent">true</item>
