@@ -64,6 +64,10 @@ class ShakeService : Service(), SensorEventListener {
     private var wm: WindowManager? = null
     private var overlay: View? = null
 
+    // 挂上传感器期间一直握着：vivo 这类 ROM 会在后台把进程连同传感器回调一起冻住，
+    // 只有持一把 PARTIAL_WAKE_LOCK 才不容易被冻。服务收工 / 传感器解绑时释放
+    private var wakeLock: PowerManager.WakeLock? = null
+
     // 屏幕边缘的速记球，开关在齿轮里，默认没有
     private var ball: View? = null
     private var ballWm: WindowManager? = null
@@ -191,10 +195,29 @@ class ShakeService : Service(), SensorEventListener {
     override fun onDestroy() {
         handler.removeCallbacks(watchdog)
         sm.unregisterListener(this)
+        releaseWakeLock()
         runCatching { unregisterReceiver(screenReceiver) }
         dismissOverlay()
         removeBall()
         super.onDestroy()
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val pm = getSystemService(PowerManager::class.java) ?: return
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+        dbg("wakelock acquire")
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { lock ->
+            if (lock.isHeld) runCatching { lock.release() }
+            dbg("wakelock release")
+        }
+        wakeLock = null
     }
 
     private fun registerSensor() {
@@ -202,6 +225,7 @@ class ShakeService : Service(), SensorEventListener {
         val sensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         if (sensor == null) {
             dbg("register: no accelerometer")
+            releaseWakeLock()
             return
         }
         // 只听普通加速度计：线性加速度各家实现差异大，一会儿灵一会儿不灵
@@ -211,6 +235,9 @@ class ShakeService : Service(), SensorEventListener {
             lastEventAt = SystemClock.elapsedRealtime()
             gravityReady = false
             resetSwing()
+            acquireWakeLock()
+        } else {
+            releaseWakeLock()
         }
     }
 
@@ -711,6 +738,9 @@ class ShakeService : Service(), SensorEventListener {
         const val ACTION_QUICK_NOTE = "com.ren.yantai.action.QUICK_NOTE"
         private const val TICK_MS = 18L
         private const val TRIGGER_MS = 120L
+
+        /** 常驻唤醒锁的名字：只看摇一摇这一条命，方便在电池统计里认出来 */
+        private const val WAKE_LOCK_TAG = "Yantai:ShakeSensor"
 
         /**
          * 调试日志固定 tag，方便 adb logcat -s 过滤。

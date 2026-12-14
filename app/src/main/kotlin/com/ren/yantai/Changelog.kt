@@ -4,7 +4,7 @@ package com.ren.yantai
  * 更新日志：每发一版，在最前面加一条。写人话，不写实现。
  */
 
-const val CURRENT_VERSION = "v1.4.3.0"
+const val CURRENT_VERSION = "v1.4.4.0"
 
 data class Release(
     val version: String,
@@ -13,6 +13,13 @@ data class Release(
 )
 
 val RELEASES: List<Release> = listOf(
+    Release(
+        "v1.4.4.0", "12-14", listOf(
+            "摇一摇服务在后台听传感器期间持一把常驻唤醒锁，减少系统把进程挂起；传感器一解绑就释放，不会漏着占电",
+            "后台运行要两层一起用：齿轮里「后台运行（忽略电池优化）」能直接拉起系统对话框；vivo / OPPO 还必须在 i管家或电池设置里把砚台设成「允许后台高耗电 / 自启动 · 后台运行」，否则息屏后系统仍会先把进程冻住",
+            "这一版没动判定手感：摇的力度下限、来回次数、频率区间都还是上一版那套"
+        )
+    ),
     Release(
         "v1.4.3.0", "12-14", listOf(
             "速记多了三个入口：下拉通知栏点「速记」、控制中心磁贴、屏幕边缘悬浮球，点一下都浮出同一个速记窗",
