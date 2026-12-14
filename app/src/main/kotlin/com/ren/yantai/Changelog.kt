@@ -4,7 +4,7 @@ package com.ren.yantai
  * 更新日志：每发一版，在最前面加一条。写人话，不写实现。
  */
 
-const val CURRENT_VERSION = "v1.4.2.0"
+const val CURRENT_VERSION = "v1.4.3.0"
 
 data class Release(
     val version: String,
@@ -13,6 +13,14 @@ data class Release(
 )
 
 val RELEASES: List<Release> = listOf(
+    Release(
+        "v1.4.3.0", "12-14", listOf(
+            "速记多了三个入口：下拉通知栏点「速记」、控制中心磁贴、屏幕边缘悬浮球，点一下都浮出同一个速记窗",
+            "悬浮球能拖着走，松手的位置会记住；齿轮里打开「屏幕边缘悬浮球」，关掉开关小球立刻消失",
+            "控制中心的「速记」磁贴会看服务状态：没给悬浮窗权限、或者摇一摇关着，磁贴显示成不可用，点它会直接送到该去开的那一页",
+            "三个入口写进去的速记和摇一摇是同一条，都在速记页里"
+        )
+    ),
     Release(
         "v1.4.2.0", "12-14", listOf(
             "摇一摇重做：前台服务常驻听传感器，在任何 App 里摇一摇都弹速记浮层，写完直接进速记",

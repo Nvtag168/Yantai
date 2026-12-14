@@ -15,7 +15,9 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             "android.intent.action.QUICKBOOT_POWERON" -> {
-                if (ShakeConfig.enabled(context) && Settings.canDrawOverlays(context)) {
+                if (Settings.canDrawOverlays(context) &&
+                    (ShakeConfig.enabled(context) || ShakeConfig.ballEnabled(context))
+                ) {
                     runCatching { ShakeService.start(context) }
                 }
             }

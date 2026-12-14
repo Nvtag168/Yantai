@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Icon
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -28,6 +29,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -36,6 +38,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -51,12 +54,22 @@ import kotlin.math.sqrt
  * 连续来回够 [ShakeTuning.minSwings] 次才触发。拿起、放下、走路一步都只有单向，凑不出来。
  *
  * 判定参数集中在 ShakeConfig.tuning()。
+ *
+ * 除了摇一摇，还挂了另外三个快捷入口，浮层都是这里同一个：通知栏上的「速记」按钮、
+ * 控制中心的磁贴、屏幕边缘的悬浮球。它们只是用 ACTION_QUICK_NOTE 把服务叫起来弹浮层。
  */
 class ShakeService : Service(), SensorEventListener {
 
     private lateinit var sm: SensorManager
     private var wm: WindowManager? = null
     private var overlay: View? = null
+
+    // 屏幕边缘的速记球，开关在齿轮里，默认没有
+    private var ball: View? = null
+    private var ballWm: WindowManager? = null
+
+    // 摇一摇自己的开关。悬浮球单独开着时服务也会活着，但这时不能靠摇动弹窗
+    private var shakeEnabled = true
 
     // 真正的值在 onCreate 里读：属性初始化时 Context 还没挂上
     private var tuning = ShakeTuning(
@@ -131,6 +144,7 @@ class ShakeService : Service(), SensorEventListener {
     override fun onCreate() {
         super.onCreate()
         debugLog = File(filesDir, "shake-debug.log")
+        shakeEnabled = ShakeConfig.enabled(this)
         tuning = ShakeConfig.tuning(this)
         dbg("service create sens=${ShakeConfig.sensitivity(this)} tuning=$tuning")
         startForeground(NOTIF_ID, buildNotification())
@@ -150,15 +164,18 @@ class ShakeService : Service(), SensorEventListener {
         }
         registerSensor()
         handler.postDelayed(watchdog, 30_000L)
+        syncBall()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // 开机自启 / 系统重启服务时 intent 是 null，这时要按设置决定还开不开
-        if (!ShakeConfig.enabled(this)) {
+        // 开机自启 / 系统重启服务时 intent 是 null，这时要按设置决定还开不开。
+        // 摇一摇和悬浮球各是自己一条命，两个都关才收工
+        shakeEnabled = ShakeConfig.enabled(this)
+        if (!shakeEnabled && !ShakeConfig.ballEnabled(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
-        // 齿轮里改了灵敏度会再 start 一次，顺手把参数换掉
+        // 齿轮里改了灵敏度 / 开关了悬浮球会再 start 一次，顺手把参数和球换掉
         tuning = ShakeConfig.tuning(this)
         // 从主界面进来时权限可能刚变过，刷新通知上的提示
         if (intent != null) {
@@ -166,6 +183,8 @@ class ShakeService : Service(), SensorEventListener {
                 getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification())
             }
         }
+        syncBall()
+        if (intent?.action == ACTION_QUICK_NOTE) openQuickNote()
         return START_STICKY
     }
 
@@ -174,6 +193,7 @@ class ShakeService : Service(), SensorEventListener {
         sm.unregisterListener(this)
         runCatching { unregisterReceiver(screenReceiver) }
         dismissOverlay()
+        removeBall()
         super.onDestroy()
     }
 
@@ -244,7 +264,7 @@ class ShakeService : Service(), SensorEventListener {
             hbMaxGap = 0L
         }
 
-        if (overlay != null || !screenOn) return
+        if (overlay != null || !screenOn || !shakeEnabled) return
         if (now < nextArmedAt) return
 
         if (!lobeArmed) {
@@ -396,6 +416,12 @@ class ShakeService : Service(), SensorEventListener {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE
         )
+        // 通知上的「速记」：直接把服务叫起来弹同一个浮层，不经过界面
+        val note = PendingIntent.getService(
+            this, 1,
+            Intent(this, ShakeService::class.java).setAction(ACTION_QUICK_NOTE),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(this, CHANNEL)
         } else {
@@ -406,13 +432,144 @@ class ShakeService : Service(), SensorEventListener {
             .setContentTitle("砚台 · 摇一摇速记开着")
             .setContentText(
                 if (lacking) "还差悬浮窗权限：砚台 → 我的 → 齿轮 → 悬浮窗「去开」"
-                else "在任何应用里摇一摇，弹出速记窗"
+                else "在任何应用里摇一摇，或点下面的「速记」"
             )
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentIntent(open)
             .setOngoing(true)
             .setShowWhen(false)
+            .addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(this, android.R.drawable.ic_menu_edit), "速记", note
+                ).build()
+            )
             .build()
+    }
+
+    /** 通知按钮、磁贴、悬浮球共用这一个出口：没权限就明说，不做成点了没反应 */
+    private fun openQuickNote() {
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(
+                this, "还差悬浮窗权限：砚台 → 我的 → 齿轮 → 悬浮窗「去开」", Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        showOverlay()
+    }
+
+    /** 照设置把小球放上 / 拿掉。开关一关就整个移除，屏幕上不留残影 */
+    private fun syncBall() {
+        val want = ShakeConfig.ballEnabled(this) && Settings.canDrawOverlays(this)
+        when {
+            want && ball == null -> addBall()
+            !want && ball != null -> removeBall()
+        }
+    }
+
+    private fun addBall() {
+        val windowManager = getSystemService(WindowManager::class.java) ?: return
+        ballWm = windowManager
+        val size = dp(46)
+        val metrics = resources.displayMetrics
+        val saved = ShakeConfig.ballPos(this)
+        var x = saved?.first ?: (metrics.widthPixels - size - dp(6))
+        var y = saved?.second ?: (metrics.heightPixels * 0.6f).toInt()
+        // 换过屏幕尺寸 / 方向时旧坐标可能出界，先拉回来
+        x = x.coerceIn(0, (metrics.widthPixels - size).coerceAtLeast(0))
+        y = y.coerceIn(0, (metrics.heightPixels - size).coerceAtLeast(0))
+
+        val view = TextView(this).apply {
+            text = "记"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(0x2F, 0x4B, 0x9E))
+                setStroke(dp(1), Color.argb(0x59, 0xFF, 0xFF, 0xFF))
+            }
+            elevation = dp(10).toFloat()
+        }
+        val params = WindowManager.LayoutParams(
+            size, size,
+            if (Build.VERSION.SDK_INT >= 26) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+            },
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            this.x = x
+            this.y = y
+        }
+
+        // 按位移阈值分「点一下」和「拖」，不然拖完松手会顺手弹窗
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        var downRawX = 0f
+        var downRawY = 0f
+        var fromX = 0
+        var fromY = 0
+        var dragging = false
+        view.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = ev.rawX
+                    downRawY = ev.rawY
+                    fromX = params.x
+                    fromY = params.y
+                    dragging = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.rawX - downRawX
+                    val dy = ev.rawY - downRawY
+                    if (!dragging && (abs(dx) > slop || abs(dy) > slop)) dragging = true
+                    if (dragging) {
+                        params.x = (fromX + dx).toInt()
+                            .coerceIn(0, (metrics.widthPixels - size).coerceAtLeast(0))
+                        params.y = (fromY + dy).toInt()
+                            .coerceIn(0, (metrics.heightPixels - size).coerceAtLeast(0))
+                        runCatching { ballWm?.updateViewLayout(v, params) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        // 松手记住位置，下次还在原处
+                        ShakeConfig.setBallPos(this, params.x, params.y)
+                        dbg("ball moved to ${params.x},${params.y}")
+                    } else {
+                        openQuickNote()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) ShakeConfig.setBallPos(this, params.x, params.y)
+                    true
+                }
+                else -> false
+            }
+        }
+
+        ball = view
+        if (runCatching { windowManager.addView(view, params) }.isFailure) {
+            dbg("ball add failed")
+            ball = null
+            ballWm = null
+            return
+        }
+        dbg("ball shown at $x,$y")
+    }
+
+    private fun removeBall() {
+        ball?.let { view ->
+            runCatching { ballWm?.removeView(view) }
+            dbg("ball removed")
+        }
+        ball = null
+        ballWm = null
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -549,6 +706,9 @@ class ShakeService : Service(), SensorEventListener {
     companion object {
         private const val CHANNEL = "shake_snip"
         private const val NOTIF_ID = 42
+
+        /** 快捷入口用的一条指令：服务收到就把浮层弹出来 */
+        const val ACTION_QUICK_NOTE = "com.ren.yantai.action.QUICK_NOTE"
         private const val TICK_MS = 18L
         private const val TRIGGER_MS = 120L
 
@@ -581,6 +741,13 @@ class ShakeService : Service(), SensorEventListener {
 
         fun stop(ctx: Context) {
             ctx.stopService(Intent(ctx, ShakeService::class.java))
+        }
+
+        /** 通知按钮 / 磁贴 / 悬浮球都走这条：叫起服务来弹同一个浮层 */
+        fun quickNote(ctx: Context) {
+            val intent = Intent(ctx, ShakeService::class.java).setAction(ACTION_QUICK_NOTE)
+            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(intent)
+            else ctx.startService(intent)
         }
     }
 }

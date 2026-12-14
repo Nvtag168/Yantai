@@ -42,6 +42,8 @@ fun MeScreen(
     shakeSens: Int,
     onShakeToggle: (Boolean) -> Unit,
     onShakeSens: (Int) -> Unit,
+    ballOn: Boolean,
+    onBallToggle: (Boolean) -> Unit,
     onChanged: () -> Unit
 ) {
     var sheet by remember { mutableStateOf(false) }
@@ -341,6 +343,43 @@ fun MeScreen(
                             }
                             Text(
                                 "摇不出来选「灵」，走路颠簸也乱弹选「稳」。",
+                                fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                            )
+
+                            Spacer(Modifier.height(14.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(T.cline))
+                            Spacer(Modifier.height(12.dp))
+
+                            // 悬浮球：默认关，开了在屏幕边上常驻一个「记」，点一下就是速记窗
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("屏幕边缘悬浮球", fontSize = Ty.body, color = T.ink2)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        "开着一个「记」字小球，点一下弹出速记窗；能拖，松手的位置会记住",
+                                        fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Switch(ballOn) {
+                                    if (!ballOn && !canOverlay) {
+                                        openSystem(
+                                            android.content.Intent(
+                                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                android.net.Uri.parse("package:" + ctx.packageName)
+                                            )
+                                        )
+                                        toast = "先允许砚台显示悬浮窗，回来再打开开关"
+                                    }
+                                    onBallToggle(!ballOn)
+                                }
+                            }
+                            Text(
+                                "通知栏的「速记」按钮、控制中心的「速记」磁贴也是同一个窗。",
                                 fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
                             )
 

@@ -36,6 +36,9 @@ object ShakeConfig {
     private const val PREFS = "yantai_prefs"
     private const val KEY_ON = "shake_snip"
     private const val KEY_SENS = "shake_sensitivity"
+    private const val KEY_BALL = "quick_note_ball"
+    private const val KEY_BALL_X = "quick_note_ball_x"
+    private const val KEY_BALL_Y = "quick_note_ball_y"
 
     const val SENS_STEADY = 0
     const val SENS_NORMAL = 1
@@ -58,6 +61,25 @@ object ShakeConfig {
 
     fun setSensitivity(ctx: Context, level: Int) {
         prefs(ctx).edit().putInt(KEY_SENS, level.coerceIn(SENS_STEADY, SENS_SENSITIVE)).apply()
+    }
+
+    /** 屏幕边缘的速记悬浮球：默认关，和摇一摇各管各的 */
+    fun ballEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_BALL, false)
+
+    fun setBallEnabled(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_BALL, on).apply()
+    }
+
+    /** 上次停球的位置，单位 px；还没放过返回 null，由服务落到默认位置 */
+    fun ballPos(ctx: Context): Pair<Int, Int>? {
+        val p = prefs(ctx)
+        val x = p.getInt(KEY_BALL_X, -1)
+        val y = p.getInt(KEY_BALL_Y, -1)
+        return if (x < 0 || y < 0) null else x to y
+    }
+
+    fun setBallPos(ctx: Context, x: Int, y: Int) {
+        prefs(ctx).edit().putInt(KEY_BALL_X, x).putInt(KEY_BALL_Y, y).apply()
     }
 
     /**
