@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -44,10 +45,10 @@ data class UndoOffer(val text: String, val restore: () -> Unit)
  * 长按一条就删，向左划一段也删。划的时候底下透出「松手删」，
  * 没划够松手就弹回去。onClick 留着给本来就点了有用的行（比如切换核对状态）。
  *
- * 划的手感刻意做钝：前 46dp 只按 0.6 跟手（先给一点阻尼，一碰不会整行跑），
- * 之后一比一跟；行要滑开 96dp 才算到位，对应手指大约要划 114dp，
- * 并且只有松手那一刻在 [detectHorizontalDragGestures] 的 onDragEnd 里才真删，
- * 划一半停住不会自己删。长按压根没动，还是系统默认那 500ms。
+ * 划的手感刻意做钝，具体三档数值在 [Prefs.swipeFeel]：默认档前 46dp 只按 0.6 跟手
+ * （先给一点阻尼，一碰不会整行跑），之后一比一跟；行要滑开 96dp 才算到位，
+ * 对应手指大约要划 114dp，并且只有松手那一刻在 [detectHorizontalDragGestures] 的
+ * onDragEnd 里才真删，划一半停住不会自己删。长按压根没动，还是系统默认那 500ms。
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -63,16 +64,20 @@ fun SwipeToDelete(
     var raw by remember(key) { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val dampZone = with(LocalDensity.current) { 46.dp.toPx() }
+    // 手感三档在齿轮里调，默认档和上一版一样
+    val ctx = LocalContext.current
+    val feel = remember(ctx) { Prefs.swipeFeel(ctx) }
+    val dampZone = with(LocalDensity.current) { feel.dampZoneDp.dp.toPx() }
     val maxDrag = with(LocalDensity.current) { 132.dp.toPx() }
-    val trigger = with(LocalDensity.current) { 96.dp.toPx() }
+    val trigger = with(LocalDensity.current) { feel.triggerDp.dp.toPx() }
     val maxRaw = with(LocalDensity.current) { 260.dp.toPx() }
     val dragging by remember(key) { derivedStateOf { offset.value < 0f } }
     val armed by remember(key) { derivedStateOf { offset.value <= -trigger } }
 
-    // 阻尼：起手 0.6 跟手，过了 dampZone 再一比一，整体封顶 maxDrag
+    // 阻尼：起手只按 feel.follow 跟手，过了 dampZone 再一比一，整体封顶 maxDrag
     fun damped(r: Float): Float =
-        if (r <= dampZone) r * 0.6f else (dampZone * 0.6f + (r - dampZone)).coerceAtMost(maxDrag)
+        if (r <= dampZone) r * feel.follow
+        else (dampZone * feel.follow + (r - dampZone)).coerceAtMost(maxDrag)
 
     Box(modifier) {
         if (dragging) {
@@ -135,18 +140,22 @@ fun SwipeToDelete(
     }
 }
 
-/** 底部那条「撤销」：7.5 秒后自己消失，点一下就捡回来；连删时以最后一条为准重新计时 */
+/**
+ * 底部那条「撤销」：默认留 7.5 秒（齿轮里能改成 4 / 12 秒），到点自己消失，
+ * 点一下就捡回来；连删时以最后一条为准重新计时。
+ */
 @Composable
 fun UndoBar(
     offer: UndoOffer?,
     token: Int,
     onUndo: () -> Unit,
     onExpire: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    stayMs: Long = 7500L
 ) {
     if (offer == null) return
     LaunchedEffect(token) {
-        kotlinx.coroutines.delay(7500)
+        kotlinx.coroutines.delay(stayMs)
         onExpire()
     }
     Box(modifier.fillMaxWidth().padding(horizontal = 18.dp)) {

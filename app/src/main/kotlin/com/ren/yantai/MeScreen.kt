@@ -88,6 +88,11 @@ fun MeScreen(
     val bin = remember { TrashBin(store, lines, cites, keeps) }
     val trashN = remember(version) { bin.count() }
 
+    // 齿轮里能调的三个参数，默认值就是以前写死的那套
+    var swipeLevel by remember { mutableIntStateOf(Prefs.swipe(ctx)) }
+    var undoMs by remember { mutableLongStateOf(Prefs.undoMs(ctx)) }
+    var listN by remember { mutableIntStateOf(Prefs.listCount(ctx)) }
+
     val total = remember(version) { store.count() }
     val todayN = remember(version) { store.all().count { isToday(it.time) } }
     val drawN = remember(version) { draws.todayCount() }
@@ -241,9 +246,9 @@ fun MeScreen(
 
             // ── 最近写的
             PaperCard(Modifier.fallingIn(4)) {
-                BlockTitle("最近写的", "最新 4 条")
+                BlockTitle("最近写的", "最新 $listN 条")
                 Spacer(Modifier.height(4.dp))
-                val recent = remember(version) { store.all().take(4) }
+                val recent = remember(version, listN) { store.all().take(listN) }
                 if (recent.isEmpty()) {
                     Text("还没有写过。", fontSize = Ty.body, color = T.mut)
                 } else {
@@ -606,6 +611,92 @@ fun MeScreen(
                                     }
                                 }
                             }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+
+                        // 手感与列表：以前写死在代码里的三样，搬出来给用户调；默认值一个没动
+                        PaperCard {
+                            BlockTitle("手感与列表")
+                            Spacer(Modifier.height(4.dp))
+
+                            // ① 左划删除的判定距离与阻尼
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("左划删除", fontSize = Ty.body, color = T.ink2)
+                                Spacer(Modifier.weight(1f))
+                                Prefs.swipeNames.forEachIndexed { i, name ->
+                                    Box(Modifier.pressClickable {
+                                        swipeLevel = i
+                                        Prefs.setSwipe(ctx, i)
+                                        onChanged()
+                                    }) {
+                                        Tag(name, accent = swipeLevel == i)
+                                    }
+                                    if (i != Prefs.swipeNames.lastIndex) Spacer(Modifier.width(8.dp))
+                                }
+                            }
+                            Text(
+                                "「默认」跟以前一模一样：行要划开将近一指宽才算到位，而且要松手才真删。" +
+                                    "嫌费劲选「好划」，总误删选「难划」。",
+                                fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                            )
+
+                            Spacer(Modifier.height(14.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(T.cline))
+                            Spacer(Modifier.height(12.dp))
+
+                            // ② 撤销条留多久
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("撤销条停留", fontSize = Ty.body, color = T.ink2)
+                                Spacer(Modifier.weight(1f))
+                                Prefs.undoChoices.forEachIndexed { i, ms ->
+                                    Box(Modifier.pressClickable {
+                                        undoMs = ms
+                                        Prefs.setUndoMs(ctx, ms)
+                                        onChanged()
+                                    }) {
+                                        Tag(Prefs.undoLabel(ms), accent = undoMs == ms)
+                                    }
+                                    if (i != Prefs.undoChoices.lastIndex) Spacer(Modifier.width(8.dp))
+                                }
+                            }
+                            Text(
+                                "删完底下那条「撤销」留多久，默认 7.5 秒；连着删几条，以最后一条为准重新计时。",
+                                fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                            )
+
+                            Spacer(Modifier.height(14.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(T.cline))
+                            Spacer(Modifier.height(12.dp))
+
+                            // ③ 列表默认先摆几条
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("列表默认显示", fontSize = Ty.body, color = T.ink2)
+                                Spacer(Modifier.weight(1f))
+                                Prefs.listChoices.forEachIndexed { i, n ->
+                                    Box(Modifier.pressClickable {
+                                        listN = n
+                                        Prefs.setListCount(ctx, n)
+                                        onChanged()
+                                    }) {
+                                        Tag("$n 条", accent = listN == n)
+                                    }
+                                    if (i != Prefs.listChoices.lastIndex) Spacer(Modifier.width(8.dp))
+                                }
+                            }
+                            Text(
+                                "速记页和「最近写的」先摆几条，多的照旧收在「展开全部」里；默认还是 4 条，一条没删。",
+                                fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                            )
                         }
 
                         Spacer(Modifier.height(14.dp))

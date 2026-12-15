@@ -209,7 +209,9 @@ fun YantaiApp() {
                 version++
             },
             onExpire = { undo = null },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp)
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp),
+            // 留多久在齿轮里调，默认 7.5 秒
+            stayMs = Prefs.undoMs(ctx)
         )
     }
 }

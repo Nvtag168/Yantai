@@ -50,6 +50,8 @@ fun SnipScreen(
     var showAll by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
+    // 速记列表先摆几条，齿轮里能改；默认还是 4
+    val listN = remember { Prefs.listCount(ctx) }
     // 摇一摇：打开记一条，并滚到输入框那儿，不然开了也看不见
     LaunchedEffect(shakeSignal) {
         if (shakeSignal > 0) {
@@ -145,7 +147,7 @@ fun SnipScreen(
             if (snips.isEmpty()) {
                 Text("还没有碎片。点下面「记一条」写第一句。", fontSize = Ty.body, color = T.mut)
             } else {
-                val shownSnips = if (showAll) snips else snips.take(4)
+                val shownSnips = if (showAll) snips else snips.take(listN)
                 shownSnips.forEachIndexed { i, s ->
                     SwipeToDelete(
                         key = s.id,
@@ -158,9 +160,9 @@ fun SnipScreen(
                         NoteLine(s.text, "${timeLabel(s.time)} · ${s.tag}", last = i == shownSnips.lastIndex)
                     }
                 }
-                if (snips.size > 4) {
+                if (snips.size > listN) {
                     Spacer(Modifier.height(8.dp))
-                    GhostButton(if (showAll) "收起，只看最近 4 条" else "展开全部 ${snips.size} 条") { showAll = !showAll }
+                    GhostButton(if (showAll) "收起，只看最近 $listN 条" else "展开全部 ${snips.size} 条") { showAll = !showAll }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
