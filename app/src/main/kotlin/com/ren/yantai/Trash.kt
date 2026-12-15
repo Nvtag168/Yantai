@@ -43,6 +43,11 @@ data class UndoOffer(val text: String, val restore: () -> Unit)
 /**
  * 长按一条就删，向左划一段也删。划的时候底下透出「松手删」，
  * 没划够松手就弹回去。onClick 留着给本来就点了有用的行（比如切换核对状态）。
+ *
+ * 划的手感刻意做钝：前 46dp 只按 0.6 跟手（先给一点阻尼，一碰不会整行跑），
+ * 之后一比一跟；行要滑开 96dp 才算到位，对应手指大约要划 114dp，
+ * 并且只有松手那一刻在 [detectHorizontalDragGestures] 的 onDragEnd 里才真删，
+ * 划一半停住不会自己删。长按压根没动，还是系统默认那 500ms。
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -54,12 +59,20 @@ fun SwipeToDelete(
     content: @Composable () -> Unit
 ) {
     val offset = remember(key) { Animatable(0f) }
+    // 手指累计划了多远；画面上露出多少由 damped() 算，跟手指不是一比一
+    var raw by remember(key) { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val maxDrag = with(LocalDensity.current) { 118.dp.toPx() }
-    val trigger = with(LocalDensity.current) { 58.dp.toPx() }
+    val dampZone = with(LocalDensity.current) { 46.dp.toPx() }
+    val maxDrag = with(LocalDensity.current) { 132.dp.toPx() }
+    val trigger = with(LocalDensity.current) { 96.dp.toPx() }
+    val maxRaw = with(LocalDensity.current) { 260.dp.toPx() }
     val dragging by remember(key) { derivedStateOf { offset.value < 0f } }
     val armed by remember(key) { derivedStateOf { offset.value <= -trigger } }
+
+    // 阻尼：起手 0.6 跟手，过了 dampZone 再一比一，整体封顶 maxDrag
+    fun damped(r: Float): Float =
+        if (r <= dampZone) r * 0.6f else (dampZone * 0.6f + (r - dampZone)).coerceAtMost(maxDrag)
 
     Box(modifier) {
         if (dragging) {
@@ -98,18 +111,22 @@ fun SwipeToDelete(
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, drag ->
                             change.consume()
-                            scope.launch {
-                                offset.snapTo((offset.value + drag).coerceIn(-maxDrag, 0f))
-                            }
+                            raw = (raw - drag).coerceIn(0f, maxRaw)
+                            scope.launch { offset.snapTo(-damped(raw)) }
                         },
                         onDragEnd = {
+                            // 到位了也要松手才删；松手时没到位就退回去
                             if (offset.value <= -trigger) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onDelete()
                             }
+                            raw = 0f
                             scope.launch { offset.animateTo(0f, tween(170)) }
                         },
-                        onDragCancel = { scope.launch { offset.animateTo(0f, tween(170)) } }
+                        onDragCancel = {
+                            raw = 0f
+                            scope.launch { offset.animateTo(0f, tween(170)) }
+                        }
                     )
                 }
         ) {
@@ -118,7 +135,7 @@ fun SwipeToDelete(
     }
 }
 
-/** 底部那条「撤销」：几秒后自己消失，点一下就捡回来 */
+/** 底部那条「撤销」：7.5 秒后自己消失，点一下就捡回来；连删时以最后一条为准重新计时 */
 @Composable
 fun UndoBar(
     offer: UndoOffer?,
@@ -129,7 +146,7 @@ fun UndoBar(
 ) {
     if (offer == null) return
     LaunchedEffect(token) {
-        kotlinx.coroutines.delay(4500)
+        kotlinx.coroutines.delay(7500)
         onExpire()
     }
     Box(modifier.fillMaxWidth().padding(horizontal = 18.dp)) {

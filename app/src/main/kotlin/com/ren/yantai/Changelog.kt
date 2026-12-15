@@ -4,7 +4,7 @@ package com.ren.yantai
  * 更新日志：每发一版，在最前面加一条。写人话，不写实现。
  */
 
-const val CURRENT_VERSION = "v1.4.6.0"
+const val CURRENT_VERSION = "v1.4.6.1"
 
 data class Release(
     val version: String,
@@ -13,6 +13,13 @@ data class Release(
 )
 
 val RELEASES: List<Release> = listOf(
+    Release(
+        "v1.4.6.1", "12-15", listOf(
+            "上一版删得太快：向左划一下，行先只跟六成手感，划得明显了才随手指走；要滑开将近一指宽才算到位，并且得松手才真删，划一半停住不会误删",
+            "撤销条从 4.5 秒留到 7.5 秒，删完不用赶着点；连着删几条，还是以最后一条为准重新计时",
+            "长按删照旧，判定时间没动"
+        )
+    ),
     Release(
         "v1.4.6.0", "12-15", listOf(
             "速记、句子、引文、待读终于能删了：长按一条，或者向左划一下，就删掉；页面底下会留一条「撤销」，几秒内点一下原样回来",
