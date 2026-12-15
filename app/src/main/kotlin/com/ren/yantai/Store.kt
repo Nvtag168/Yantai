@@ -3,12 +3,13 @@ package com.ren.yantai
 import android.content.Context
 import org.json.JSONObject
 
-/** 一条碎片 */
+/** 一条碎片。[deletedAt] 不为 0 就是进了回收站，界面上不再出现 */
 data class Snip(
     val id: String,
     val text: String,
     val tag: String,
-    val time: Long
+    val time: Long,
+    val deletedAt: Long = 0L
 )
 
 object Tags {
@@ -30,12 +31,14 @@ class Store private constructor(ctx: Context) : JsonListStore<Snip>(ctx, "snips.
         .put("text", v.text)
         .put("tag", v.tag)
         .put("time", v.time)
+        .put("deletedAt", v.deletedAt)
 
     override fun decode(o: JSONObject): Snip = Snip(
         id = o.optString("id"),
         text = o.optString("text"),
         tag = o.optString("tag", Tags.all.first()),
-        time = o.optLong("time")
+        time = o.optLong("time"),
+        deletedAt = o.optLong("deletedAt")
     )
 
     // 只在文件真不存在时灌一次。不能用「列表空了就灌」——
@@ -56,8 +59,8 @@ class Store private constructor(ctx: Context) : JsonListStore<Snip>(ctx, "snips.
         }
     }
 
-    /** 全部碎片，新的在前 */
-    fun all(): List<Snip> = rows().sortedByDescending { it.time }
+    /** 没删的那些碎片，新的在前 */
+    fun all(): List<Snip> = rows().filter { it.deletedAt == 0L }.sortedByDescending { it.time }
 
     fun add(text: String, tag: String) {
         val t = text.trim()
@@ -73,22 +76,70 @@ class Store private constructor(ctx: Context) : JsonListStore<Snip>(ctx, "snips.
         }
     }
 
-    fun remove(id: String) {
-        edit { list -> list.removeAll { it.id == id } }
+    /** 软删除：只打一个删除时间，条目挪进回收站，文件里还在 */
+    fun trash(id: String) {
+        val now = System.currentTimeMillis()
+        edit { list ->
+            val i = list.indexOfFirst { it.id == id && it.deletedAt == 0L }
+            if (i < 0) {
+                false
+            } else {
+                list[i] = list[i].copy(deletedAt = now)
+                true
+            }
+        }
     }
 
-    fun count(): Int = rows().size
+    /** 从回收站捡回来 */
+    fun restore(id: String) {
+        edit { list ->
+            val i = list.indexOfFirst { it.id == id && it.deletedAt != 0L }
+            if (i < 0) {
+                false
+            } else {
+                list[i] = list[i].copy(deletedAt = 0L)
+                true
+            }
+        }
+    }
 
-    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) }
+    /** 回收站里的，最近删的在前 */
+    fun trash(): List<Snip> = rows().filter { it.deletedAt != 0L }.sortedByDescending { it.deletedAt }
 
-    /** 重新载入示例：缺哪条补哪条，自己写的一条不动 */
+    fun trashCount(): Int = rows().count { it.deletedAt != 0L }
+
+    /** 彻底删掉一条，不进回收站 */
+    fun purge(id: String) {
+        edit { list -> list.removeAll { it.id == id && it.deletedAt != 0L } }
+    }
+
+    /** 清空回收站，返回清掉几条 */
+    fun purgeAll(): Int {
+        var n = 0
+        edit { list ->
+            val before = list.size
+            list.removeAll { it.deletedAt != 0L }
+            n = before - list.size
+            n > 0
+        }
+        return n
+    }
+
+    fun count(): Int = rows().count { it.deletedAt == 0L }
+
+    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) && it.deletedAt == 0L }
+
+    /** 重新载入示例：缺哪条补哪条，被删进回收站的示例也捞回来，自己写的一条不动 */
     fun reseed(): Int {
         var n = 0
         edit { list ->
-            val have = list.map { it.id }.toSet()
             seedRows().forEach { row ->
-                if (row.id !in have) {
+                val i = list.indexOfFirst { it.id == row.id }
+                if (i < 0) {
                     list.add(row)
+                    n++
+                } else if (list[i].deletedAt != 0L) {
+                    list[i] = list[i].copy(deletedAt = 0L)
                     n++
                 }
             }

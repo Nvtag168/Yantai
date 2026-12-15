@@ -84,6 +84,9 @@ fun MeScreen(
         java.text.SimpleDateFormat("M月", java.util.Locale.CHINA).format(java.util.Date())
     }
     var confirmClear by remember { mutableStateOf(false) }
+    var showTrash by remember { mutableStateOf(false) }
+    val bin = remember { TrashBin(store, lines, cites, keeps) }
+    val trashN = remember(version) { bin.count() }
 
     val total = remember(version) { store.count() }
     val todayN = remember(version) { store.all().count { isToday(it.time) } }
@@ -255,6 +258,18 @@ fun MeScreen(
             }
 
             Spacer(Modifier.height(14.dp))
+
+            // ── 回收站：删掉的速记、句子、引文、待读都在这儿
+            PaperCard(Modifier.fallingIn(5)) {
+                BlockTitle("回收站", if (trashN > 0) "$trashN 条" else "空的")
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "速记、句子、引文、待读删掉之后先来这儿，随时能捡回来；在回收站里再删一次才真的没了。",
+                    fontSize = Ty.body, color = T.ink2, lineHeight = 22.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                GhostButton(if (trashN > 0) "打开回收站 · $trashN 条" else "打开回收站") { showTrash = true }
+            }
 
             Spacer(Modifier.height(14.dp))
             Text(
@@ -639,7 +654,8 @@ fun MeScreen(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "第一次打开时会灌一批示例碎片、句子、梦和待读，好让界面不空着。" +
-                        "清掉它们只删示例，你自己写的一条不动；清掉了想再看一遍，点「重新载入示例」就能补回来。",
+                        "清掉它们只删示例，你自己写的一条不动，回收站里的示例也一起清掉；" +
+                        "清掉了想再看一遍，点「重新载入示例」就能补回来，删进回收站的示例也一并捡回来。",
                     fontSize = Ty.body, color = T.ink2, lineHeight = 22.sp
                 )
                 Spacer(Modifier.height(12.dp))
@@ -744,6 +760,20 @@ fun MeScreen(
                     }
                 }
             }
+        }
+
+        // ── 回收站：整页盖上来，能恢复也能彻底删
+        AnimatedVisibility(
+            visible = showTrash,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180))
+        ) {
+            TrashSheet(
+                bin = bin,
+                version = version,
+                onChanged = { onChanged() },
+                onClose = { showTrash = false }
+            )
         }
     }
 }

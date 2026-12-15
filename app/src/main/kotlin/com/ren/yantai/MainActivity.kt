@@ -118,6 +118,13 @@ fun YantaiApp() {
     var shakeSens by remember { mutableIntStateOf(ShakeConfig.sensitivity(ctx)) }
     var ballOn by remember { mutableStateOf(ShakeConfig.ballEnabled(ctx)) }
     var notifOn by remember { mutableStateOf(ShakeConfig.notifEnabled(ctx)) }
+    // 刚删掉的那条：底下给一条「撤销」，几秒后自己消失
+    var undo by remember { mutableStateOf<UndoOffer?>(null) }
+    var undoToken by remember { mutableIntStateOf(0) }
+    val offerUndo: (UndoOffer) -> Unit = { o ->
+        undo = o
+        undoToken++
+    }
     val haptic = LocalHapticFeedback.current
 
     // 速记通知 / 摇一摇 / 悬浮球都住在同一个前台服务里：开着一个服务就活着，全关才停。
@@ -158,19 +165,19 @@ fun YantaiApp() {
         Box(Modifier.fillMaxSize()) {
             when (tab) {
                 0 -> key("snip") {
-                    SnipScreen(store, lines, draws, version, shakeSignal, { version++ }) { a, b, poem ->
+                    SnipScreen(store, lines, draws, version, shakeSignal, { version++ }, offerUndo) { a, b, poem ->
                         store.add("【$a/$b】$poem", "句子")
                         version++
                     }
                 }
                 1 -> key("material") {
-                    MaterialScreen(lines, keeps, store, version) { version++ }
+                    MaterialScreen(lines, keeps, store, version, { version++ }, offerUndo)
                 }
                 2 -> key("polish") {
                     PolishScreen(mines, version) { version++ }
                 }
                 3 -> key("cite") {
-                    CiteScreen(cites, lines, version) { version++ }
+                    CiteScreen(cites, lines, version, { version++ }, offerUndo)
                 }
                 else -> key("me") {
                     MeScreen(store, lines, dreams, keeps, cites, draws, mines, version, shakeOn, shakeSens, { on ->
@@ -192,6 +199,18 @@ fun YantaiApp() {
             }
         }
         NavCapsule(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
+        // 撤销条压在导航胶囊上面，删完几秒内点得到
+        UndoBar(
+            offer = undo,
+            token = undoToken,
+            onUndo = {
+                undo?.restore?.invoke()
+                undo = null
+                version++
+            },
+            onExpire = { undo = null },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp)
+        )
     }
 }
 

@@ -3,8 +3,8 @@ package com.ren.yantai
 import android.content.Context
 import org.json.JSONObject
 
-/** 一条攒下来的句子（从书里划的线、路上听到的一句话） */
-data class Line(val id: String, val text: String, val time: Long)
+/** 一条攒下来的句子（从书里划的线、路上听到的一句话）。[deletedAt] 不为 0 就在回收站里 */
+data class Line(val id: String, val text: String, val time: Long, val deletedAt: Long = 0L)
 
 /**
  * 截句的句子库，另存一个文件，跟碎片分开。
@@ -14,9 +14,10 @@ class LineStore(ctx: Context) : JsonListStore<Line>(ctx, "lines.json") {
 
     override fun encode(v: Line): JSONObject =
         JSONObject().put("id", v.id).put("text", v.text).put("time", v.time)
+            .put("deletedAt", v.deletedAt)
 
     override fun decode(o: JSONObject): Line =
-        Line(o.optString("id"), o.optString("text"), o.optLong("time"))
+        Line(o.optString("id"), o.optString("text"), o.optLong("time"), o.optLong("deletedAt"))
 
     protected override fun seed(): List<Line> = seedRows()
 
@@ -39,7 +40,7 @@ class LineStore(ctx: Context) : JsonListStore<Line>(ctx, "lines.json") {
         }
     }
 
-    fun all(): List<Line> = rows().sortedByDescending { it.time }
+    fun all(): List<Line> = rows().filter { it.deletedAt == 0L }.sortedByDescending { it.time }
 
     fun add(text: String) {
         val t = text.trim()
@@ -50,21 +51,64 @@ class LineStore(ctx: Context) : JsonListStore<Line>(ctx, "lines.json") {
         }
     }
 
-    fun remove(id: String) {
-        edit { list -> list.removeAll { it.id == id } }
+    fun trash(id: String) {
+        val now = System.currentTimeMillis()
+        edit { list ->
+            val i = list.indexOfFirst { it.id == id && it.deletedAt == 0L }
+            if (i < 0) {
+                false
+            } else {
+                list[i] = list[i].copy(deletedAt = now)
+                true
+            }
+        }
     }
 
-    fun count(): Int = rows().size
+    fun restore(id: String) {
+        edit { list ->
+            val i = list.indexOfFirst { it.id == id && it.deletedAt != 0L }
+            if (i < 0) {
+                false
+            } else {
+                list[i] = list[i].copy(deletedAt = 0L)
+                true
+            }
+        }
+    }
 
-    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) }
+    fun trash(): List<Line> = rows().filter { it.deletedAt != 0L }.sortedByDescending { it.deletedAt }
+
+    fun trashCount(): Int = rows().count { it.deletedAt != 0L }
+
+    fun purge(id: String) {
+        edit { list -> list.removeAll { it.id == id && it.deletedAt != 0L } }
+    }
+
+    fun purgeAll(): Int {
+        var n = 0
+        edit { list ->
+            val before = list.size
+            list.removeAll { it.deletedAt != 0L }
+            n = before - list.size
+            n > 0
+        }
+        return n
+    }
+
+    fun count(): Int = rows().count { it.deletedAt == 0L }
+
+    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) && it.deletedAt == 0L }
 
     fun reseed(): Int {
         var n = 0
         edit { list ->
-            val have = list.map { it.id }.toSet()
             seedRows().forEach { row ->
-                if (row.id !in have) {
+                val i = list.indexOfFirst { it.id == row.id }
+                if (i < 0) {
                     list.add(row)
+                    n++
+                } else if (list[i].deletedAt != 0L) {
+                    list[i] = list[i].copy(deletedAt = 0L)
                     n++
                 }
             }
@@ -84,11 +128,11 @@ class LineStore(ctx: Context) : JsonListStore<Line>(ctx, "lines.json") {
         return n
     }
 
-    /** 随机拼一手：抽 3-5 句，尽量不重复 */
+    /** 随机拼一手：抽 3-5 句，尽量不重复；回收站里的不参加 */
     fun collage(): List<Line> {
-        val all = rows()
-        if (all.isEmpty()) return emptyList()
-        val n = (3..5).random().coerceAtMost(all.size)
-        return all.shuffled().take(n)
+        val pool = all()
+        if (pool.isEmpty()) return emptyList()
+        val n = (3..5).random().coerceAtMost(pool.size)
+        return pool.shuffled().take(n)
     }
 }

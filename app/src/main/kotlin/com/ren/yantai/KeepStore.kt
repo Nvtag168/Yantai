@@ -34,18 +34,26 @@ object Facts {
     }
 }
 
-/** 收藏待读的一篇（不用真连网，先记标题和来源） */
-data class Keep(val id: String, val title: String, val from: String, val read: Boolean, val time: Long)
+/** 收藏待读的一篇（不用真连网，先记标题和来源）。[deletedAt] 不为 0 就在回收站里 */
+data class Keep(
+    val id: String,
+    val title: String,
+    val from: String,
+    val read: Boolean,
+    val time: Long,
+    val deletedAt: Long = 0L
+)
 
 class KeepStore(ctx: Context) : JsonListStore<Keep>(ctx, "keeps.json") {
 
     override fun encode(v: Keep): JSONObject = JSONObject()
         .put("id", v.id).put("title", v.title)
         .put("from", v.from).put("read", v.read).put("time", v.time)
+        .put("deletedAt", v.deletedAt)
 
     override fun decode(o: JSONObject): Keep = Keep(
         o.optString("id"), o.optString("title"), o.optString("from"),
-        o.optBoolean("read"), o.optLong("time")
+        o.optBoolean("read"), o.optLong("time"), o.optLong("deletedAt")
     )
 
     protected override fun seed(): List<Keep> = seedRows()
@@ -61,19 +69,22 @@ class KeepStore(ctx: Context) : JsonListStore<Keep>(ctx, "keeps.json") {
         )
     }
 
-    fun all(): List<Keep> = rows().sortedByDescending { it.time }
+    fun all(): List<Keep> = rows().filter { it.deletedAt == 0L }.sortedByDescending { it.time }
 
     fun unread(): List<Keep> = all().filter { !it.read }
 
-    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) }
+    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) && it.deletedAt == 0L }
 
     fun reseed(): Int {
         var n = 0
         edit { list ->
-            val have = list.map { it.id }.toSet()
             seedRows().forEach { row ->
-                if (row.id !in have) {
+                val i = list.indexOfFirst { it.id == row.id }
+                if (i < 0) {
                     list.add(row)
+                    n++
+                } else if (list[i].deletedAt != 0L) {
+                    list[i] = list[i].copy(deletedAt = 0L)
                     n++
                 }
             }
@@ -119,8 +130,48 @@ class KeepStore(ctx: Context) : JsonListStore<Keep>(ctx, "keeps.json") {
         }
     }
 
-    fun remove(id: String) {
-        edit { list -> list.removeAll { it.id == id } }
+    fun trash(id: String) {
+        val now = System.currentTimeMillis()
+        edit { list ->
+            val i = list.indexOfFirst { it.id == id && it.deletedAt == 0L }
+            if (i < 0) {
+                false
+            } else {
+                list[i] = list[i].copy(deletedAt = now)
+                true
+            }
+        }
+    }
+
+    fun restore(id: String) {
+        edit { list ->
+            val i = list.indexOfFirst { it.id == id && it.deletedAt != 0L }
+            if (i < 0) {
+                false
+            } else {
+                list[i] = list[i].copy(deletedAt = 0L)
+                true
+            }
+        }
+    }
+
+    fun trash(): List<Keep> = rows().filter { it.deletedAt != 0L }.sortedByDescending { it.deletedAt }
+
+    fun trashCount(): Int = rows().count { it.deletedAt != 0L }
+
+    fun purge(id: String) {
+        edit { list -> list.removeAll { it.id == id && it.deletedAt != 0L } }
+    }
+
+    fun purgeAll(): Int {
+        var n = 0
+        edit { list ->
+            val before = list.size
+            list.removeAll { it.deletedAt != 0L }
+            n = before - list.size
+            n > 0
+        }
+        return n
     }
 
     /** 抽一篇没读的；全都读完了就抽最早的一篇回来 */

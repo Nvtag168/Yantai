@@ -13,7 +13,8 @@ data class Citation(
     val text: String,
     val source: String,     // 《社会学的想象力》· 米尔斯 · 第 47 页
     val capturedAt: Long,
-    val verified: Boolean
+    val verified: Boolean,
+    val deletedAt: Long = 0L   // 不为 0 就在回收站里
 )
 
 class CiteStore(ctx: Context) : JsonListStore<Citation>(ctx, "cites.json") {
@@ -21,11 +22,11 @@ class CiteStore(ctx: Context) : JsonListStore<Citation>(ctx, "cites.json") {
     override fun encode(v: Citation): JSONObject = JSONObject()
         .put("id", v.id).put("text", v.text)
         .put("source", v.source).put("capturedAt", v.capturedAt)
-        .put("verified", v.verified)
+        .put("verified", v.verified).put("deletedAt", v.deletedAt)
 
     override fun decode(o: JSONObject): Citation = Citation(
         o.optString("id"), o.optString("text"), o.optString("source"),
-        o.optLong("capturedAt"), o.optBoolean("verified")
+        o.optLong("capturedAt"), o.optBoolean("verified"), o.optLong("deletedAt")
     )
 
     protected override fun seed(): List<Citation> = seedRows()
@@ -54,7 +55,7 @@ class CiteStore(ctx: Context) : JsonListStore<Citation>(ctx, "cites.json") {
         )
     }
 
-    fun all(): List<Citation> = rows().sortedByDescending { it.capturedAt }
+    fun all(): List<Citation> = rows().filter { it.deletedAt == 0L }.sortedByDescending { it.capturedAt }
 
     /** 没写出处、等着归位的 */
     fun pending(): List<Citation> = all().filter { it.source.isBlank() }
@@ -62,17 +63,21 @@ class CiteStore(ctx: Context) : JsonListStore<Citation>(ctx, "cites.json") {
     /** 写好出处的 */
     fun sourced(): List<Citation> = all().filter { it.source.isNotBlank() }
 
-    fun count(): Int = rows().size
+    fun count(): Int = rows().count { it.deletedAt == 0L }
 
-    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) }
+    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) && it.deletedAt == 0L }
 
+    /** 重新载入示例：缺哪条补哪条，被删进回收站的示例也捞回来 */
     fun reseed(): Int {
         var n = 0
         edit { list ->
-            val have = list.map { it.id }.toSet()
             seedRows().forEach { row ->
-                if (row.id !in have) {
+                val i = list.indexOfFirst { it.id == row.id }
+                if (i < 0) {
                     list.add(row)
+                    n++
+                } else if (list[i].deletedAt != 0L) {
+                    list[i] = list[i].copy(deletedAt = 0L)
                     n++
                 }
             }
@@ -131,8 +136,48 @@ class CiteStore(ctx: Context) : JsonListStore<Citation>(ctx, "cites.json") {
         }
     }
 
-    fun remove(id: String) {
-        edit { list -> list.removeAll { it.id == id } }
+    fun trash(id: String) {
+        val now = System.currentTimeMillis()
+        edit { list ->
+            val i = list.indexOfFirst { it.id == id && it.deletedAt == 0L }
+            if (i < 0) {
+                false
+            } else {
+                list[i] = list[i].copy(deletedAt = now)
+                true
+            }
+        }
+    }
+
+    fun restore(id: String) {
+        edit { list ->
+            val i = list.indexOfFirst { it.id == id && it.deletedAt != 0L }
+            if (i < 0) {
+                false
+            } else {
+                list[i] = list[i].copy(deletedAt = 0L)
+                true
+            }
+        }
+    }
+
+    fun trash(): List<Citation> = rows().filter { it.deletedAt != 0L }.sortedByDescending { it.deletedAt }
+
+    fun trashCount(): Int = rows().count { it.deletedAt != 0L }
+
+    fun purge(id: String) {
+        edit { list -> list.removeAll { it.id == id && it.deletedAt != 0L } }
+    }
+
+    fun purgeAll(): Int {
+        var n = 0
+        edit { list ->
+            val before = list.size
+            list.removeAll { it.deletedAt != 0L }
+            n = before - list.size
+            n > 0
+        }
+        return n
     }
 
     /** 插入稿子时带出处的写法 */

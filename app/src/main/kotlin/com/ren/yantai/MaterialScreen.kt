@@ -30,13 +30,16 @@ fun MaterialScreen(
     keeps: KeepStore,
     store: Store,
     version: Int,
-    onChanged: () -> Unit
+    onChanged: () -> Unit,
+    onDeleted: (UndoOffer) -> Unit
 ) {
     var rolled by remember { mutableIntStateOf(0) }
     var collage by remember { mutableStateOf<List<Line>>(emptyList()) }
     var addingLine by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var lineDraft by remember { mutableStateOf("") }
+    var showAllLines by remember { mutableStateOf(false) }
+    var showAllKeeps by remember { mutableStateOf(false) }
 
     var collageSaved by remember { mutableStateOf(false) }
 
@@ -48,9 +51,12 @@ fun MaterialScreen(
     LaunchedEffect(rolled) { collage = lines.collage(); collageSaved = false }
 
     val lineCount = remember(version) { lines.count() }
+    val allLines = remember(version) { lines.all() }
+    val allKeeps = remember(version) { keeps.all() }
     val unread = remember(version) { keeps.unread().size }
-    val totalKeep = remember(version) { keeps.all().size }
+    val totalKeep = allKeeps.size
     val readKeep = totalKeep - unread
+    val keepsShown = if (showAllKeeps) allKeeps else allKeeps.take(2)
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
@@ -77,12 +83,23 @@ fun MaterialScreen(
                 val degs = listOf(-2.2f, 1.6f, -1f, 1.2f, -1.6f)
                 key(rolled) {
                     collage.forEachIndexed { i, line ->
-                        Strip(
-                            text = line.text,
-                            from = "",
-                            deg = degs[i % degs.size],
-                            modifier = Modifier.padding(bottom = 18.dp).fallingIn(i)
-                        )
+                        SwipeToDelete(
+                            key = line.id,
+                            modifier = Modifier.padding(bottom = 18.dp),
+                            onDelete = {
+                                lines.trash(line.id)
+                                collage = collage.filter { it.id != line.id }
+                                onDeleted(UndoOffer("删了一句") { lines.restore(line.id) })
+                                onChanged()
+                            }
+                        ) {
+                            Strip(
+                                text = line.text,
+                                from = "",
+                                deg = degs[i % degs.size],
+                                modifier = Modifier.fallingIn(i)
+                            )
+                        }
                     }
                 }
                 Text(
@@ -129,6 +146,33 @@ fun MaterialScreen(
                     onChanged()
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            GhostButton(if (showAllLines) "收起句子库" else "句子库 · 全部 $lineCount 句") { showAllLines = !showAllLines }
+            if (showAllLines) {
+                Spacer(Modifier.height(4.dp))
+                if (allLines.isEmpty()) {
+                    Text("句子库是空的。", fontSize = Ty.body, color = T.mut)
+                } else {
+                    allLines.forEachIndexed { i, line ->
+                        SwipeToDelete(
+                            key = line.id,
+                            onDelete = {
+                                lines.trash(line.id)
+                                collage = collage.filter { it.id != line.id }
+                                onDeleted(UndoOffer("删了一句") { lines.restore(line.id) })
+                                onChanged()
+                            }
+                        ) {
+                            RowLine(left = line.text, last = i == allLines.lastIndex)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "长按一句，或者向左划一下，就删掉；删错的几秒内在底下点「撤销」还能捡回来。",
+                    fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                )
+            }
         }
 
         Spacer(Modifier.height(14.dp))
@@ -166,12 +210,28 @@ fun MaterialScreen(
                 PButton("翻一条", enabled = totalKeep > 0) { drawn = keeps.draw() }
             }
             Spacer(Modifier.height(10.dp))
-            keeps.all().take(2).forEachIndexed { i, item ->
-                RowLine(
-                    left = item.title,
-                    right = "${shortDate(item.time)} 收藏",
-                    last = i == keeps.all().take(2).lastIndex
-                )
+            keepsShown.forEachIndexed { i, item ->
+                SwipeToDelete(
+                    key = item.id,
+                    onDelete = {
+                        keeps.trash(item.id)
+                        if (drawn?.id == item.id) drawn = null
+                        onDeleted(UndoOffer("删了一篇待读") { keeps.restore(item.id) })
+                        onChanged()
+                    }
+                ) {
+                    RowLine(
+                        left = item.title,
+                        right = "${shortDate(item.time)} 收藏",
+                        last = i == keepsShown.lastIndex
+                    )
+                }
+            }
+            if (allKeeps.size > 2) {
+                Spacer(Modifier.height(6.dp))
+                GhostButton(
+                    if (showAllKeeps) "收起，只看最近 2 篇" else "展开全部 ${allKeeps.size} 篇"
+                ) { showAllKeeps = !showAllKeeps }
             }
             Spacer(Modifier.height(10.dp))
             if (addingKeep) {

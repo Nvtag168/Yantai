@@ -35,6 +35,7 @@ fun SnipScreen(
     version: Int,
     shakeSignal: Int,
     onChanged: () -> Unit,
+    onDeleted: (UndoOffer) -> Unit,
     onSavePoem: (String, String, String) -> Unit
 ) {
     val ctx = LocalContext.current
@@ -146,12 +147,26 @@ fun SnipScreen(
             } else {
                 val shownSnips = if (showAll) snips else snips.take(4)
                 shownSnips.forEachIndexed { i, s ->
-                    NoteLine(s.text, "${timeLabel(s.time)} · ${s.tag}", last = i == shownSnips.lastIndex)
+                    SwipeToDelete(
+                        key = s.id,
+                        onDelete = {
+                            store.trash(s.id)
+                            onDeleted(UndoOffer("删了一条速记") { store.restore(s.id) })
+                            onChanged()
+                        }
+                    ) {
+                        NoteLine(s.text, "${timeLabel(s.time)} · ${s.tag}", last = i == shownSnips.lastIndex)
+                    }
                 }
                 if (snips.size > 4) {
                     Spacer(Modifier.height(8.dp))
                     GhostButton(if (showAll) "收起，只看最近 4 条" else "展开全部 ${snips.size} 条") { showAll = !showAll }
                 }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "长按一条，或者向左划一下，就删掉；删错的几秒内在底下点「撤销」还能捡回来。",
+                    fontSize = Ty.note, color = T.faint, lineHeight = 17.sp
+                )
             }
         }
 

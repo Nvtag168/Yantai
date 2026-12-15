@@ -24,7 +24,8 @@ fun CiteScreen(
     cites: CiteStore,
     lines: LineStore,
     version: Int,
-    onChanged: () -> Unit
+    onChanged: () -> Unit,
+    onDeleted: (UndoOffer) -> Unit
 ) {
     var idx by remember { mutableIntStateOf(0) }
     var adding by remember { mutableStateOf(false) }
@@ -35,6 +36,8 @@ fun CiteScreen(
     var editSource by remember { mutableStateOf("") }
     var copying by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
+    var showAllPending by remember { mutableStateOf(false) }
+    var showAllSourced by remember { mutableStateOf(false) }
     var pendingId by remember { mutableStateOf<String?>(null) }
     var pendingSource by remember { mutableStateOf("") }
 
@@ -128,16 +131,26 @@ fun CiteScreen(
                 Text("每条都有出处了，答辩前不用再翻书。", fontSize = Ty.body, color = T.mut)
             } else {
                 val degs = listOf(-1.4f, 1.2f, -0.8f)
-                pending.take(3).forEachIndexed { i, c ->
-                    Box(Modifier.pressClickable {
-                        pendingId = if (pendingId == c.id) null else c.id
-                        pendingSource = ""
-                    }) {
+                val pendingShown = if (showAllPending) pending else pending.take(3)
+                pendingShown.forEachIndexed { i, c ->
+                    SwipeToDelete(
+                        key = c.id,
+                        modifier = Modifier.padding(bottom = 18.dp),
+                        onClick = {
+                            pendingId = if (pendingId == c.id) null else c.id
+                            pendingSource = ""
+                        },
+                        onDelete = {
+                            cites.trash(c.id)
+                            if (pendingId == c.id) pendingId = null
+                            onDeleted(UndoOffer("删了一条引文") { cites.restore(c.id) })
+                            onChanged()
+                        }
+                    ) {
                         Cite(
                             text = c.text,
                             from = "来源未填 · ${shortDate(c.capturedAt)} 记下 · 点纸条补出处",
-                            deg = degs[i % degs.size],
-                            modifier = Modifier.padding(bottom = 18.dp)
+                            deg = degs[i % degs.size]
                         )
                     }
                     if (pendingId == c.id) {
@@ -152,6 +165,11 @@ fun CiteScreen(
                         Spacer(Modifier.height(14.dp))
                     }
                 }
+                if (pending.size > 3) {
+                    GhostButton(if (showAllPending) "收起" else "展开全部 ${pending.size} 条") {
+                        showAllPending = !showAllPending
+                    }
+                }
             }
         }
 
@@ -164,21 +182,36 @@ fun CiteScreen(
             if (sourced.isEmpty()) {
                 Text("还没有带出处的引文。", fontSize = Ty.body, color = T.mut)
             } else {
-                sourced.take(5).forEachIndexed { i, c ->
-                    Box(Modifier.pressClickable { cites.toggleVerified(c.id); onChanged() }) {
+                val sourcedShown = if (showAllSourced) sourced else sourced.take(5)
+                sourcedShown.forEachIndexed { i, c ->
+                    SwipeToDelete(
+                        key = c.id,
+                        onClick = { cites.toggleVerified(c.id); onChanged() },
+                        onDelete = {
+                            cites.trash(c.id)
+                            onDeleted(UndoOffer("删了一条引文") { cites.restore(c.id) })
+                            onChanged()
+                        }
+                    ) {
                         RowLine(
                             left = c.source,
                             right = if (c.verified) "已核" else "待核",
                             rightColor = if (c.verified) T.ac else T.mut,
-                            last = i == sourced.take(5).lastIndex,
+                            last = i == sourcedShown.lastIndex,
                             sub = "点一行切换核对状态"
                         )
+                    }
+                }
+                if (sourced.size > 5) {
+                    Spacer(Modifier.height(8.dp))
+                    GhostButton(if (showAllSourced) "收起" else "展开全部 ${sourced.size} 条") {
+                        showAllSourced = !showAllSourced
                     }
                 }
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                "引文进正文时自动带出处，答辩前不用再翻书。",
+                "引文进正文时自动带出处，答辩前不用再翻书。长按一条或向左划一下能删掉。",
                 fontSize = 12.sp, color = T.mut, lineHeight = 20.sp
             )
         }
