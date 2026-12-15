@@ -68,7 +68,14 @@ fun MaterialScreen(
         InkCard(Modifier.fallingIn(1)) {
             HNum("$lineCount", "条")
             Spacer(Modifier.height(4.dp))
-            Text("句子库 · 已选中 ${collage.size} 句拼句子", fontSize = Ty.body, color = T.inkSub)
+            // 这一页唯一的一处主色小字，放在墨卡里
+            Row {
+                Text("句子库 · 已选中 ", fontSize = Ty.body, color = T.inkSub)
+                Text(
+                    "${collage.size} 句拼句子", fontSize = Ty.body,
+                    fontWeight = FontWeight.SemiBold, color = T.acc
+                )
+            }
         }
 
         Spacer(Modifier.height(14.dp))
@@ -108,27 +115,27 @@ fun MaterialScreen(
                 )
             }
             Spacer(Modifier.height(14.dp))
+            // 主：整页唯一一颗实心蓝
+            PButton("再拼一组") { rolled++ }
+            Spacer(Modifier.height(10.dp))
+            // 次：浅底两枚，等宽
             Row {
-                Box(Modifier.weight(1f)) {
-                    PButton("再拼一组") { rolled++ }
-                }
-                Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
                     GhostButton(if (addingLine) "收起" else "加一句") { addingLine = !addingLine }
                 }
-            }
-            if (collage.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                GhostButton(if (collageSaved) "已存进速记" else "把这一组存进速记") {
-                    if (!collageSaved) {
-                        store.add(collage.joinToString("\n") { it.text }, "句子")
-                        collageSaved = true
-                        onChanged()
+                if (collage.isNotEmpty()) {
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f)) {
+                        GhostButton(if (collageSaved) "已存进速记" else "把这一组存进速记") {
+                            if (!collageSaved) {
+                                store.add(collage.joinToString("\n") { it.text }, "句子")
+                                collageSaved = true
+                                onChanged()
+                            }
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            GhostButton("从微信读书导入划线和笔记") { importing = true }
             if (addingLine) {
                 Spacer(Modifier.height(12.dp))
                 PaperField(
@@ -139,15 +146,17 @@ fun MaterialScreen(
                     singleLine = false
                 )
                 Spacer(Modifier.height(10.dp))
-                PButton("收进句库", enabled = lineDraft.isNotBlank()) {
+                GhostButton("收进句库", enabled = lineDraft.isNotBlank()) {
                     lines.add(lineDraft)
                     lineDraft = ""
                     addingLine = false
                     onChanged()
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            GhostButton(if (showAllLines) "收起句子库" else "句子库 · 全部 $lineCount 句") { showAllLines = !showAllLines }
+            Spacer(Modifier.height(4.dp))
+            // 文字链：无底蓝字，最后一级
+            LinkButton("从微信读书导入划线和笔记") { importing = true }
+            LinkButton(if (showAllLines) "收起句子库" else "句子库 · 全部 $lineCount 句") { showAllLines = !showAllLines }
             if (showAllLines) {
                 Spacer(Modifier.height(4.dp))
                 if (allLines.isEmpty()) {
@@ -190,13 +199,13 @@ fun MaterialScreen(
                     fontSize = Ty.body, color = T.ink2, lineHeight = 21.sp
                 )
                 Spacer(Modifier.height(12.dp))
-                PButton(if (k.read) "读完了" else "继续读这一篇") {
+                GhostButton(if (k.read) "读完了" else "继续读这一篇") {
                     keeps.markRead(k.id)
                     drawn = keeps.all().firstOrNull { it.id == k.id }
                     onChanged()
                 }
                 Spacer(Modifier.height(8.dp))
-                GhostButton("换一条") { drawn = keeps.draw() }
+                LinkButton("换一条") { drawn = keeps.draw() }
             } else {
                 Text(
                     when {
@@ -207,7 +216,7 @@ fun MaterialScreen(
                     fontSize = Ty.body, color = T.ink2, lineHeight = 21.sp
                 )
                 Spacer(Modifier.height(12.dp))
-                PButton("翻一条", enabled = totalKeep > 0) { drawn = keeps.draw() }
+                GhostButton("翻一条", enabled = totalKeep > 0) { drawn = keeps.draw() }
             }
             Spacer(Modifier.height(10.dp))
             keepsShown.forEachIndexed { i, item ->
@@ -229,7 +238,7 @@ fun MaterialScreen(
             }
             if (allKeeps.size > 2) {
                 Spacer(Modifier.height(6.dp))
-                GhostButton(
+                LinkButton(
                     if (showAllKeeps) "收起，只看最近 2 篇" else "展开全部 ${allKeeps.size} 篇"
                 ) { showAllKeeps = !showAllKeeps }
             }
@@ -240,10 +249,10 @@ fun MaterialScreen(
                 PaperField(keepFrom, { keepFrom = it }, "从哪来的，比如公众号")
                 Spacer(Modifier.height(10.dp))
                 Row {
-                    Box(Modifier.weight(1f)) { GhostButton("收起") { addingKeep = false } }
+                    Box(Modifier.weight(1f)) { LinkButton("收起") { addingKeep = false } }
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f)) {
-                        PButton("存进待读", enabled = keepTitle.isNotBlank()) {
+                        GhostButton("存进待读", enabled = keepTitle.isNotBlank()) {
                             keeps.add(keepTitle, keepFrom)
                             keepTitle = ""
                             keepFrom = ""
@@ -253,11 +262,11 @@ fun MaterialScreen(
                     }
                 }
             } else {
-                GhostButton("存一篇待读") { addingKeep = true }
+                LinkButton("存一篇待读") { addingKeep = true }
             }
         }
 
-        Spacer(Modifier.height(110.dp))
+        PageBottomSpace()
     }
     if (importing) {
         WeReadImportSheet(

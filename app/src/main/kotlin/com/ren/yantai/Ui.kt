@@ -31,7 +31,11 @@ import androidx.compose.ui.unit.sp
  * 朱红只给印章；主色只出现在圆点、按钮、药丸、进度这几种小东西上。
  */
 
-/** 宣纸卡：区块。v11.27 的光影是「外微影 + 顶部内侧一道亮线」，不是纯色块。 */
+/**
+ * 宣纸卡：区块。v11.27 的光影是「外微影 + 顶部内侧一道亮线」，不是纯色块。
+ * v1.4.8 起不再描边：一页只有墨卡一个落点，其余卡片靠纸色差、投影和留白分组，
+ * 不靠一圈 hairline 把每块都框成同等重量。
+ */
 @Composable
 fun PaperCard(
     modifier: Modifier = Modifier,
@@ -48,7 +52,6 @@ fun PaperCard(
             )
             .clip(shape)
             .background(T.card)
-            .border(1.dp, T.cline, shape)
             .drawWithContent {
                 drawContent()
                 val h = 1.dp.toPx()
@@ -94,9 +97,9 @@ fun InkCard(
     )
 }
 
-/** 区块标题：主色圆点 + 一个字 + 一句注 */
+/** 区块标题：主色圆点 + 一个字 + 一句注；注默认灰，一页只给一处 hot 上主色 */
 @Composable
-fun BlockTitle(title: String, note: String = "", ink: Boolean = false) {
+fun BlockTitle(title: String, note: String = "", ink: Boolean = false, hot: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(7.dp).clip(RoundedCornerShape(4.dp))
@@ -111,7 +114,11 @@ fun BlockTitle(title: String, note: String = "", ink: Boolean = false) {
             Spacer(Modifier.width(9.dp))
             Text(
                 note, fontSize = Ty.tiny, fontWeight = FontWeight.SemiBold,
-                color = if (ink) T.acc else T.ac
+                color = when {
+                    ink -> T.acc
+                    hot -> T.ac
+                    else -> T.mut
+                }
             )
         }
     }
@@ -197,15 +204,62 @@ fun PButton(text: String, enabled: Boolean = true, modifier: Modifier = Modifier
 
 /** 次按钮 */
 @Composable
-fun GhostButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun GhostButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
     Box(
         modifier.fillMaxWidth().height(48.dp)
             .clip(RoundedCornerShape(T.rBtn))
-            .background(T.tint)
+            .background(if (enabled) T.tint else Color(0x12221E18))
+            .pressClickable { if (enabled) onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text, fontSize = Ty.btn, fontWeight = FontWeight.Bold,
+            color = if (enabled) T.ac else T.faint
+        )
+    }
+}
+
+/** 文字链：无底、蓝字，三级里最轻的一档，别再给它加底色 */
+@Composable
+fun LinkButton(
+    text: String,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier.fillMaxWidth().height(44.dp)
+            .clip(RoundedCornerShape(T.rBtn))
+            .pressClickable { if (enabled) onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text, fontSize = Ty.btn, fontWeight = FontWeight.SemiBold,
+            color = if (enabled) T.ac else T.faint
+        )
+    }
+}
+
+/** 分段切换：选中的那半给浅底，另一半只留灰字，和按钮三级同一套主次 */
+@Composable
+fun SegButton(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.fillMaxWidth().height(44.dp)
+            .clip(RoundedCornerShape(T.rBtn))
+            .background(if (on) T.tint else Color.Transparent)
             .pressClickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = Ty.btn, fontWeight = FontWeight.Bold, color = T.ac)
+        Text(
+            text, fontSize = Ty.btn,
+            fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (on) T.ac else T.mut
+        )
     }
 }
 
@@ -489,4 +543,26 @@ fun HNum(text: String, unit: String = "", ink: Boolean = true) {
             Text(unit, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = if (ink) T.inkSub else T.ink)
         }
     }
+}
+
+/**
+ * 底部导航胶囊的尺寸，导航本身和每页的底部留白共用这一组数，改一处两边一起动。
+ * 页面留白 = 胶囊 60 + 离屏 16 + 投影外散 18 + 呼吸 16 = 110dp，再叠系统导航条。
+ */
+object NavSpace {
+    val capsule = 60.dp
+    val gap = 16.dp
+    val shadow = 18.dp
+    val breath = 16.dp
+    val content = capsule + gap + shadow + breath
+}
+
+/**
+ * 页面底部留白：任何页滚到底，最后一张卡都停在导航胶囊投影之上，
+ * 系统的手势条 / 三个键（navigationBars）也算进去，edge-to-edge 下不会被压。
+ */
+@Composable
+fun PageBottomSpace(extra: Dp = 0.dp) {
+    val sys = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Spacer(Modifier.height(NavSpace.content + sys + extra))
 }

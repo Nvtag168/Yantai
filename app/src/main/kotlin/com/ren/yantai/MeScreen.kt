@@ -163,9 +163,10 @@ fun MeScreen(
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 这一页唯一的一枚蓝徽章
                     Tag("今天 $todayN 条", accent = true, ink = true)
-                    Spacer(Modifier.width(8.dp))
-                    Tag("今天已抽 $drawN 次", ink = true)
+                    Spacer(Modifier.width(10.dp))
+                    Text("今天已抽 $drawN 次", fontSize = Ty.tiny, color = T.inkMute)
                 }
             }
 
@@ -283,7 +284,7 @@ fun MeScreen(
                 modifier = Modifier.padding(horizontal = 2.dp)
             )
 
-            Spacer(Modifier.height(110.dp))
+            PageBottomSpace()
         }
 
         // ── 齿轮抽屉

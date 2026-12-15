@@ -80,7 +80,14 @@ fun SnipScreen(
                 verticalAlignment = Alignment.Bottom
             ) {
                 Text(chineseDate(), fontSize = 14.5.sp, fontFamily = T.serif, color = T.inkBig)
-                Text("今天 $todayN 条 · 共 $total 条", fontSize = Ty.bodyS, color = T.inkMute)
+                // 这一页唯一的一处主色小字，就留在墨卡这一行
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        "今天 $todayN 条", fontSize = Ty.bodyS,
+                        fontWeight = FontWeight.SemiBold, color = T.acc
+                    )
+                    Text(" · 共 $total 条", fontSize = Ty.bodyS, color = T.inkMute)
+                }
             }
             Spacer(Modifier.height(10.dp))
 
@@ -142,7 +149,7 @@ fun SnipScreen(
 
         // ── 速记
         PaperCard(Modifier.fallingIn(1)) {
-            BlockTitle("速记", "今天 $todayN 条")
+            BlockTitle("速记")
             Spacer(Modifier.height(4.dp))
             if (snips.isEmpty()) {
                 Text("还没有碎片。点下面「记一条」写第一句。", fontSize = Ty.body, color = T.mut)
@@ -162,7 +169,7 @@ fun SnipScreen(
                 }
                 if (snips.size > listN) {
                     Spacer(Modifier.height(8.dp))
-                    GhostButton(if (showAll) "收起，只看最近 $listN 条" else "展开全部 ${snips.size} 条") { showAll = !showAll }
+                    LinkButton(if (showAll) "收起，只看最近 $listN 条" else "展开全部 ${snips.size} 条") { showAll = !showAll }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -206,7 +213,7 @@ fun SnipScreen(
                     singleLine = false
                 )
                 Spacer(Modifier.height(12.dp))
-                PButton("存进停车场", enabled = poem.isNotBlank()) {
+                GhostButton("存进停车场", enabled = poem.isNotBlank()) {
                     val lines = poem.trim().lines().size
                     onSavePoem(pair.first, pair.second, poem.trim())
                     draws.markWritten(pair.first, pair.second, lines)
@@ -240,11 +247,11 @@ fun SnipScreen(
                 Spacer(Modifier.height(12.dp))
                 Row {
                     Box(Modifier.weight(1f)) {
-                        GhostButton("收起") { adding = false }
+                        LinkButton("收起") { adding = false }
                     }
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f)) {
-                        PButton("存下", enabled = draft.isNotBlank()) {
+                        GhostButton("存下", enabled = draft.isNotBlank()) {
                             store.add(draft, tag)
                             draft = ""
                             adding = false
@@ -257,7 +264,7 @@ fun SnipScreen(
             PButton("＋ 记一条", modifier = Modifier.fallingIn(4)) { adding = true }
         }
 
-        Spacer(Modifier.height(110.dp))
+        PageBottomSpace()
     }
 }
 

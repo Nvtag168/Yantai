@@ -234,11 +234,11 @@ private fun XuanPaper() {
 @Composable
 private fun NavCapsule(current: Int, modifier: Modifier, onPick: (Int) -> Unit) {
     Row(
-        modifier.padding(horizontal = 18.dp).padding(bottom = 16.dp)
-            .shadow(18.dp, RoundedCornerShape(30.dp), ambientColor = Color(0x5A3C3020))
+        modifier.padding(horizontal = 18.dp).padding(bottom = NavSpace.gap)
+            .shadow(NavSpace.shadow, RoundedCornerShape(30.dp), ambientColor = Color(0x5A3C3020))
             .clip(RoundedCornerShape(30.dp))
             .background(T.navbg)
-            .height(60.dp)
+            .height(NavSpace.capsule)
             .padding(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -169,7 +169,7 @@ fun PolishScreen(
                 }
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
-                    GhostButton("清空") {
+                    LinkButton("清空") {
                         tts?.stop()
                         speaking = false
                         text = ""
@@ -189,7 +189,7 @@ fun PolishScreen(
 
         // ── 句子长短
         PaperCard(Modifier.fallingIn(3)) {
-            BlockTitle("句子长短", if (sentences.isEmpty()) "还没稿子" else "共 ${sentences.size} 句")
+            BlockTitle("句子长短", if (sentences.isEmpty()) "还没稿子" else "共 ${sentences.size} 句", hot = true)
             Spacer(Modifier.height(10.dp))
             if (sentences.isEmpty()) {
                 Text("贴了稿子，这里把每句多长画成条。连续几句一样长，读起来就平。", fontSize = Ty.body, color = T.mut, lineHeight = 22.sp)
@@ -239,15 +239,16 @@ fun PolishScreen(
 
         // ── 重复用词
         PaperCard(Modifier.fallingIn(4)) {
-            BlockTitle("重复用词", if (autoMode) "自动找" else "我填的词")
+            BlockTitle("重复用词")
             Spacer(Modifier.height(10.dp))
+            // 分段切换：选中的一半浅底，没选中的只留灰字，不再是两颗异色按钮
             Row {
                 Box(Modifier.weight(1f)) {
-                    if (autoMode) PButton("自动找") { } else GhostButton("自动找") { autoMode = true }
+                    SegButton("自动找", autoMode) { autoMode = true }
                 }
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
-                    if (!autoMode) PButton("我填的词") { } else GhostButton("我填的词") { autoMode = false }
+                    SegButton("我填的词", !autoMode) { autoMode = false }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -319,10 +320,10 @@ fun PolishScreen(
                     PaperField(draft, { draft = it }, "一个词，比如「其实」")
                     Spacer(Modifier.height(10.dp))
                     Row {
-                        Box(Modifier.weight(1f)) { GhostButton("收起") { adding = false } }
+                        Box(Modifier.weight(1f)) { LinkButton("收起") { adding = false } }
                         Spacer(Modifier.width(10.dp))
                         Box(Modifier.weight(1f)) {
-                            PButton("加进来", enabled = draft.isNotBlank()) {
+                            GhostButton("加进来", enabled = draft.isNotBlank()) {
                                 mines.add(draft)
                                 draft = ""
                                 adding = false
@@ -331,12 +332,12 @@ fun PolishScreen(
                         }
                     }
                 } else {
-                    GhostButton("加一个词") { adding = true }
+                    LinkButton("加一个词") { adding = true }
                 }
             }
         }
 
-        Spacer(Modifier.height(110.dp))
+        PageBottomSpace()
     }
 }
 

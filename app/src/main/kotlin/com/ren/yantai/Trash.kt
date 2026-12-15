@@ -364,7 +364,7 @@ fun TrashSheet(
             Text(toast, fontSize = Ty.bodyS, color = T.ac)
         }
 
-        Spacer(Modifier.height(110.dp))
+        PageBottomSpace()
     }
 }
 

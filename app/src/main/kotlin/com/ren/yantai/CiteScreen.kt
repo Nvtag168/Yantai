@@ -125,7 +125,7 @@ fun CiteScreen(
 
         // ── 待归位
         PaperCard(Modifier.fallingIn(2)) {
-            BlockTitle("待归位", "${pending.size} 条没写出处")
+            BlockTitle("待归位", "${pending.size} 条没写出处", hot = true)
             Spacer(Modifier.height(16.dp))
             if (pending.isEmpty()) {
                 Text("每条都有出处了，答辩前不用再翻书。", fontSize = Ty.body, color = T.mut)
@@ -156,7 +156,7 @@ fun CiteScreen(
                     if (pendingId == c.id) {
                         PaperField(pendingSource, { pendingSource = it }, "出处：书名 · 作者 · 第几页")
                         Spacer(Modifier.height(10.dp))
-                        PButton("补上出处", enabled = pendingSource.isNotBlank()) {
+                        GhostButton("补上出处", enabled = pendingSource.isNotBlank()) {
                             cites.setSource(c.id, pendingSource)
                             pendingId = null
                             pendingSource = ""
@@ -166,7 +166,7 @@ fun CiteScreen(
                     }
                 }
                 if (pending.size > 3) {
-                    GhostButton(if (showAllPending) "收起" else "展开全部 ${pending.size} 条") {
+                    LinkButton(if (showAllPending) "收起" else "展开全部 ${pending.size} 条") {
                         showAllPending = !showAllPending
                     }
                 }
@@ -196,7 +196,7 @@ fun CiteScreen(
                         RowLine(
                             left = c.source,
                             right = if (c.verified) "已核" else "待核",
-                            rightColor = if (c.verified) T.ac else T.mut,
+                            rightColor = if (c.verified) T.ink2 else T.faint,
                             last = i == sourcedShown.lastIndex,
                             sub = "点一行切换核对状态"
                         )
@@ -204,7 +204,7 @@ fun CiteScreen(
                 }
                 if (sourced.size > 5) {
                     Spacer(Modifier.height(8.dp))
-                    GhostButton(if (showAllSourced) "收起" else "展开全部 ${sourced.size} 条") {
+                    LinkButton(if (showAllSourced) "收起" else "展开全部 ${sourced.size} 条") {
                         showAllSourced = !showAllSourced
                     }
                 }
@@ -231,10 +231,10 @@ fun CiteScreen(
                 PaperField(draftSource, { draftSource = it }, "出处（可以先空着）")
                 Spacer(Modifier.height(12.dp))
                 Row {
-                    Box(Modifier.weight(1f)) { GhostButton("收起") { adding = false } }
+                    Box(Modifier.weight(1f)) { LinkButton("收起") { adding = false } }
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f)) {
-                        PButton("存下", enabled = draftText.isNotBlank()) {
+                        GhostButton("存下", enabled = draftText.isNotBlank()) {
                             cites.add(draftText, draftSource)
                             draftText = ""
                             draftSource = ""
@@ -264,19 +264,19 @@ fun CiteScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                GhostButton("收起") { picking = false }
+                LinkButton("收起") { picking = false }
             }
         } else {
+            // 次：手写一条；文字链：从素材挑、微信读书导入
+            GhostButton("手写一条", modifier = Modifier.fallingIn(4)) { adding = true }
+            Spacer(Modifier.height(4.dp))
             Row(Modifier.fallingIn(4)) {
-                Box(Modifier.weight(1f)) { GhostButton("从素材里挑一句") { picking = true } }
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.weight(1f)) { GhostButton("微信读书导入") { importing = true } }
+                Box(Modifier.weight(1f)) { LinkButton("从素材里挑一句") { picking = true } }
+                Box(Modifier.weight(1f)) { LinkButton("微信读书导入") { importing = true } }
             }
-            Spacer(Modifier.height(10.dp))
-            PButton("手写一条") { adding = true }
         }
 
-        Spacer(Modifier.height(110.dp))
+        PageBottomSpace()
     }
     if (importing) {
         WeReadImportSheet(
