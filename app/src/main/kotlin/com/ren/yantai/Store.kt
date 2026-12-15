@@ -1,9 +1,7 @@
 package com.ren.yantai
 
 import android.content.Context
-import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 /** 一条碎片 */
 data class Snip(
@@ -21,20 +19,28 @@ object Tags {
  * 存在 App 私有目录下的一个 json 文件里。
  * 第一版不引数据库：碎片条数顶多几千，整份读进内存再整份写回足够快，
  * 而且出问题的时候可以直接拿记事本打开看，不用连 adb 查表。
+ *
+ * 全进程只有一份（[get]）：悬浮窗、控制中心磁贴、通知和主界面写的是同一份内存、
+ * 同一个文件，不再各拿一个实例互相覆盖。落盘的安全性在 [JsonListStore] 里。
  */
-class Store(ctx: Context) {
-    private val file = File(ctx.filesDir, "snips.json")
-    private var cache: MutableList<Snip>? = null
+class Store private constructor(ctx: Context) : JsonListStore<Snip>(ctx, "snips.json") {
 
-    init {
-        // 只在文件真不存在时灌一次。不能用「列表空了就灌」——
-        // 那样他把示例全删掉、重启又全回来，等于删不掉。
-        if (!file.exists()) {
-            val list = seedRows().toMutableList()
-            cache = list
-            persist(list)
-        }
-    }
+    override fun encode(v: Snip): JSONObject = JSONObject()
+        .put("id", v.id)
+        .put("text", v.text)
+        .put("tag", v.tag)
+        .put("time", v.time)
+
+    override fun decode(o: JSONObject): Snip = Snip(
+        id = o.optString("id"),
+        text = o.optString("text"),
+        tag = o.optString("tag", Tags.all.first()),
+        time = o.optLong("time")
+    )
+
+    // 只在文件真不存在时灌一次。不能用「列表空了就灌」——
+    // 那样他把示例全删掉、重启又全回来，等于删不掉。
+    protected override fun seed(): List<Snip> = seedRows()
 
     /** 示例碎片：id 带 seed- 前缀，「清除示例数据」靠它认 */
     private fun seedRows(): List<Snip> {
@@ -50,101 +56,66 @@ class Store(ctx: Context) {
         }
     }
 
-    private fun load(): MutableList<Snip> {
-        cache?.let { return it }
-        val list = mutableListOf<Snip>()
-        if (file.exists()) {
-            runCatching {
-                val arr = JSONArray(file.readText())
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    list.add(
-                        Snip(
-                            id = o.optString("id"),
-                            text = o.optString("text"),
-                            tag = o.optString("tag", Tags.all.first()),
-                            time = o.optLong("time")
-                        )
-                    )
-                }
-            }
-        }
-        cache = list
-        return list
-    }
-
-    private fun persist(list: List<Snip>) {
-        val arr = JSONArray()
-        list.forEach {
-            arr.put(
-                JSONObject()
-                    .put("id", it.id)
-                    .put("text", it.text)
-                    .put("tag", it.tag)
-                    .put("time", it.time)
-            )
-        }
-        runCatching { file.writeText(arr.toString()) }
-    }
-
     /** 全部碎片，新的在前 */
-    fun all(): List<Snip> = load().sortedByDescending { it.time }
-
-    /**
-     * 丢掉内存缓存，下次读时重新读文件。
-     * 悬浮窗存速记走的是另一个 Store 实例、直接写文件；
-     * 主界面这个实例不重读的话看不到新条目，再写一次还会把悬浮窗存的覆盖掉。
-     */
-    fun reload() {
-        cache = null
-    }
+    fun all(): List<Snip> = rows().sortedByDescending { it.time }
 
     fun add(text: String, tag: String) {
         val t = text.trim()
         if (t.isEmpty()) return
-        val list = load()
-        list.add(
-            Snip(
-                id = "s-" + System.currentTimeMillis().toString(36),
-                text = t, tag = tag, time = System.currentTimeMillis()
+        edit { list ->
+            list.add(
+                Snip(
+                    id = "s-" + System.currentTimeMillis().toString(36),
+                    text = t, tag = tag, time = System.currentTimeMillis()
+                )
             )
-        )
-        persist(list)
+            true
+        }
     }
 
     fun remove(id: String) {
-        val list = load()
-        list.removeAll { it.id == id }
-        persist(list)
+        edit { list -> list.removeAll { it.id == id } }
     }
 
-    fun count(): Int = load().size
+    fun count(): Int = rows().size
 
-    fun demoCount(): Int = load().count { Demo.isSeed(it.id) }
+    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) }
 
     /** 重新载入示例：缺哪条补哪条，自己写的一条不动 */
     fun reseed(): Int {
-        val list = load()
-        val have = list.map { it.id }.toSet()
         var n = 0
-        seedRows().forEach { row ->
-            if (row.id !in have) {
-                list.add(row)
-                n++
+        edit { list ->
+            val have = list.map { it.id }.toSet()
+            seedRows().forEach { row ->
+                if (row.id !in have) {
+                    list.add(row)
+                    n++
+                }
             }
+            n > 0
         }
-        if (n > 0) persist(list)
         return n
     }
 
     /** 只删示例 */
     fun clearDemo(): Int {
-        val list = load()
-        val before = list.size
-        list.removeAll { Demo.isSeed(it.id) }
-        val n = before - list.size
-        if (n > 0) persist(list)
+        var n = 0
+        edit { list ->
+            val before = list.size
+            list.removeAll { Demo.isSeed(it.id) }
+            n = before - list.size
+            n > 0
+        }
         return n
+    }
+
+    companion object {
+        @Volatile
+        private var inst: Store? = null
+
+        fun get(ctx: Context): Store = inst ?: synchronized(this) {
+            inst ?: Store(ctx.applicationContext).also { inst = it }
+        }
     }
 }
 

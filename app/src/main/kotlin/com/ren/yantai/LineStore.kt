@@ -1,9 +1,7 @@
 package com.ren.yantai
 
 import android.content.Context
-import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 /** 一条攒下来的句子（从书里划的线、路上听到的一句话） */
 data class Line(val id: String, val text: String, val time: Long)
@@ -12,17 +10,15 @@ data class Line(val id: String, val text: String, val time: Long)
  * 截句的句子库，另存一个文件，跟碎片分开。
  * 碎片是「我想到的」，句子是「我读到的」，混在一起就分不清了。
  */
-class LineStore(ctx: Context) {
-    private val file = File(ctx.filesDir, "lines.json")
-    private var cache: MutableList<Line>? = null
+class LineStore(ctx: Context) : JsonListStore<Line>(ctx, "lines.json") {
 
-    init {
-        if (!file.exists()) {
-            val list = seedRows().toMutableList()
-            cache = list
-            persist(list)
-        }
-    }
+    override fun encode(v: Line): JSONObject =
+        JSONObject().put("id", v.id).put("text", v.text).put("time", v.time)
+
+    override fun decode(o: JSONObject): Line =
+        Line(o.optString("id"), o.optString("text"), o.optLong("time"))
+
+    protected override fun seed(): List<Line> = seedRows()
 
     private fun seedRows(): List<Line> {
         val now = System.currentTimeMillis()
@@ -43,73 +39,54 @@ class LineStore(ctx: Context) {
         }
     }
 
-    private fun load(): MutableList<Line> {
-        cache?.let { return it }
-        val list = mutableListOf<Line>()
-        if (file.exists()) {
-            runCatching {
-                val arr = JSONArray(file.readText())
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    list.add(Line(o.optString("id"), o.optString("text"), o.optLong("time")))
-                }
-            }
-        }
-        cache = list
-        return list
-    }
-
-    private fun persist(list: List<Line>) {
-        val arr = JSONArray()
-        list.forEach {
-            arr.put(JSONObject().put("id", it.id).put("text", it.text).put("time", it.time))
-        }
-        runCatching { file.writeText(arr.toString()) }
-    }
-
-    fun all(): List<Line> = load().sortedByDescending { it.time }
+    fun all(): List<Line> = rows().sortedByDescending { it.time }
 
     fun add(text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
-        val list = load()
-        list.add(Line("l-" + System.currentTimeMillis().toString(36), t, System.currentTimeMillis()))
-        persist(list)
+        edit { list ->
+            list.add(Line("l-" + System.currentTimeMillis().toString(36), t, System.currentTimeMillis()))
+            true
+        }
     }
 
     fun remove(id: String) {
-        val list = load()
-        list.removeAll { it.id == id }
-        persist(list)
+        edit { list -> list.removeAll { it.id == id } }
     }
 
-    fun count(): Int = load().size
+    fun count(): Int = rows().size
 
-    fun demoCount(): Int = load().count { Demo.isSeed(it.id) }
+    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) }
 
     fun reseed(): Int {
-        val list = load()
-        val have = list.map { it.id }.toSet()
         var n = 0
-        seedRows().forEach { row ->
-            if (row.id !in have) { list.add(row); n++ }
+        edit { list ->
+            val have = list.map { it.id }.toSet()
+            seedRows().forEach { row ->
+                if (row.id !in have) {
+                    list.add(row)
+                    n++
+                }
+            }
+            n > 0
         }
-        if (n > 0) persist(list)
         return n
     }
 
     fun clearDemo(): Int {
-        val list = load()
-        val before = list.size
-        list.removeAll { Demo.isSeed(it.id) }
-        val n = before - list.size
-        if (n > 0) persist(list)
+        var n = 0
+        edit { list ->
+            val before = list.size
+            list.removeAll { Demo.isSeed(it.id) }
+            n = before - list.size
+            n > 0
+        }
         return n
     }
 
     /** 随机拼一手：抽 3-5 句，尽量不重复 */
     fun collage(): List<Line> {
-        val all = load()
+        val all = rows()
         if (all.isEmpty()) return emptyList()
         val n = (3..5).random().coerceAtMost(all.size)
         return all.shuffled().take(n)

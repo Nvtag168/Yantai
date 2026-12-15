@@ -104,7 +104,7 @@ private val TABS = listOf("速记", "素材", "打磨", "引文", "我的")
 @Composable
 fun YantaiApp() {
     val ctx = LocalContext.current
-    val store = remember { Store(ctx) }
+    val store = remember { Store.get(ctx) }
     val lines = remember { LineStore(ctx) }
     val mines = remember { MineStore(ctx) }
     val dreams = remember { DreamStore(ctx) }
@@ -141,6 +141,16 @@ fun YantaiApp() {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // 悬浮窗、控制中心磁贴、通知里写完会发这个信号。
+    // 砚台在前台时点悬浮球不会让 Activity pause，光靠 ON_RESUME 等不到那一下，
+    // 这条让速记页当场重读并刷新，也保证下一下保存不会拿着旧缓存整份写回
+    DisposableEffect(Unit) {
+        val off = DataSignals.listen {
+            store.reload()
+            version++
+        }
+        onDispose { off() }
     }
 
     Box(Modifier.fillMaxSize().background(T.paper)) {

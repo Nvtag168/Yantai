@@ -1,9 +1,7 @@
 package com.ren.yantai
 
 import android.content.Context
-import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 /**
  * 一条引文 = 句子 + 出处 + 核对状态。
@@ -18,17 +16,19 @@ data class Citation(
     val verified: Boolean
 )
 
-class CiteStore(ctx: Context) {
-    private val file = File(ctx.filesDir, "cites.json")
-    private var cache: MutableList<Citation>? = null
+class CiteStore(ctx: Context) : JsonListStore<Citation>(ctx, "cites.json") {
 
-    init {
-        if (!file.exists()) {
-            val list = seedRows().toMutableList()
-            cache = list
-            persist(list)
-        }
-    }
+    override fun encode(v: Citation): JSONObject = JSONObject()
+        .put("id", v.id).put("text", v.text)
+        .put("source", v.source).put("capturedAt", v.capturedAt)
+        .put("verified", v.verified)
+
+    override fun decode(o: JSONObject): Citation = Citation(
+        o.optString("id"), o.optString("text"), o.optString("source"),
+        o.optLong("capturedAt"), o.optBoolean("verified")
+    )
+
+    protected override fun seed(): List<Citation> = seedRows()
 
     private fun seedRows(): List<Citation> {
         val now = System.currentTimeMillis()
@@ -54,38 +54,7 @@ class CiteStore(ctx: Context) {
         )
     }
 
-    private fun load(): MutableList<Citation> {
-        cache?.let { return it }
-        val list = mutableListOf<Citation>()
-        if (file.exists()) runCatching {
-            val arr = JSONArray(file.readText())
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                list.add(
-                    Citation(
-                        o.optString("id"), o.optString("text"), o.optString("source"),
-                        o.optLong("capturedAt"), o.optBoolean("verified")
-                    )
-                )
-            }
-        }
-        cache = list
-        return list
-    }
-
-    private fun persist(list: List<Citation>) {
-        val arr = JSONArray()
-        list.forEach {
-            arr.put(
-                JSONObject().put("id", it.id).put("text", it.text)
-                    .put("source", it.source).put("capturedAt", it.capturedAt)
-                    .put("verified", it.verified)
-            )
-        }
-        runCatching { file.writeText(arr.toString()) }
-    }
-
-    fun all(): List<Citation> = load().sortedByDescending { it.capturedAt }
+    fun all(): List<Citation> = rows().sortedByDescending { it.capturedAt }
 
     /** 没写出处、等着归位的 */
     fun pending(): List<Citation> = all().filter { it.source.isBlank() }
@@ -93,62 +62,77 @@ class CiteStore(ctx: Context) {
     /** 写好出处的 */
     fun sourced(): List<Citation> = all().filter { it.source.isNotBlank() }
 
-    fun count(): Int = load().size
+    fun count(): Int = rows().size
 
-    fun demoCount(): Int = load().count { Demo.isSeed(it.id) }
+    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) }
 
     fun reseed(): Int {
-        val list = load()
-        val have = list.map { it.id }.toSet()
         var n = 0
-        seedRows().forEach { row -> if (row.id !in have) { list.add(row); n++ } }
-        if (n > 0) persist(list)
+        edit { list ->
+            val have = list.map { it.id }.toSet()
+            seedRows().forEach { row ->
+                if (row.id !in have) {
+                    list.add(row)
+                    n++
+                }
+            }
+            n > 0
+        }
         return n
     }
 
     fun clearDemo(): Int {
-        val list = load()
-        val before = list.size
-        list.removeAll { Demo.isSeed(it.id) }
-        val n = before - list.size
-        if (n > 0) persist(list)
+        var n = 0
+        edit { list ->
+            val before = list.size
+            list.removeAll { Demo.isSeed(it.id) }
+            n = before - list.size
+            n > 0
+        }
         return n
     }
 
     fun add(text: String, source: String = "") {
         val t = text.trim()
         if (t.isEmpty()) return
-        val list = load()
-        list.add(
-            Citation(
-                "c-" + System.currentTimeMillis().toString(36), t, source.trim(),
-                System.currentTimeMillis(), source.isNotBlank()
+        edit { list ->
+            list.add(
+                Citation(
+                    "c-" + System.currentTimeMillis().toString(36), t, source.trim(),
+                    System.currentTimeMillis(), source.isNotBlank()
+                )
             )
-        )
-        persist(list)
+            true
+        }
     }
 
     fun setSource(id: String, source: String) {
-        val list = load()
-        val i = list.indexOfFirst { it.id == id }
-        if (i < 0) return
         val s = source.trim()
-        list[i] = list[i].copy(source = s, verified = s.isNotBlank())
-        persist(list)
+        edit { list ->
+            val i = list.indexOfFirst { it.id == id }
+            if (i < 0) {
+                false
+            } else {
+                list[i] = list[i].copy(source = s, verified = s.isNotBlank())
+                true
+            }
+        }
     }
 
     fun toggleVerified(id: String) {
-        val list = load()
-        val i = list.indexOfFirst { it.id == id }
-        if (i < 0) return
-        list[i] = list[i].copy(verified = !list[i].verified)
-        persist(list)
+        edit { list ->
+            val i = list.indexOfFirst { it.id == id }
+            if (i < 0) {
+                false
+            } else {
+                list[i] = list[i].copy(verified = !list[i].verified)
+                true
+            }
+        }
     }
 
     fun remove(id: String) {
-        val list = load()
-        list.removeAll { it.id == id }
-        persist(list)
+        edit { list -> list.removeAll { it.id == id } }
     }
 
     /** 插入稿子时带出处的写法 */

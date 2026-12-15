@@ -37,17 +37,18 @@ object Facts {
 /** 收藏待读的一篇（不用真连网，先记标题和来源） */
 data class Keep(val id: String, val title: String, val from: String, val read: Boolean, val time: Long)
 
-class KeepStore(ctx: Context) {
-    private val file = File(ctx.filesDir, "keeps.json")
-    private var cache: MutableList<Keep>? = null
+class KeepStore(ctx: Context) : JsonListStore<Keep>(ctx, "keeps.json") {
 
-    init {
-        if (!file.exists()) {
-            val list = seedRows().toMutableList()
-            cache = list
-            persist(list)
-        }
-    }
+    override fun encode(v: Keep): JSONObject = JSONObject()
+        .put("id", v.id).put("title", v.title)
+        .put("from", v.from).put("read", v.read).put("time", v.time)
+
+    override fun decode(o: JSONObject): Keep = Keep(
+        o.optString("id"), o.optString("title"), o.optString("from"),
+        o.optBoolean("read"), o.optLong("time")
+    )
+
+    protected override fun seed(): List<Keep> = seedRows()
 
     private fun seedRows(): List<Keep> {
         val now = System.currentTimeMillis()
@@ -60,83 +61,66 @@ class KeepStore(ctx: Context) {
         )
     }
 
-    private fun load(): MutableList<Keep> {
-        cache?.let { return it }
-        val list = mutableListOf<Keep>()
-        if (file.exists()) {
-            runCatching {
-                val arr = JSONArray(file.readText())
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    list.add(
-                        Keep(
-                            o.optString("id"), o.optString("title"), o.optString("from"),
-                            o.optBoolean("read"), o.optLong("time")
-                        )
-                    )
-                }
-            }
-        }
-        cache = list
-        return list
-    }
-
-    private fun persist(list: List<Keep>) {
-        val arr = JSONArray()
-        list.forEach {
-            arr.put(
-                JSONObject().put("id", it.id).put("title", it.title)
-                    .put("from", it.from).put("read", it.read).put("time", it.time)
-            )
-        }
-        runCatching { file.writeText(arr.toString()) }
-    }
-
-    fun all(): List<Keep> = load().sortedByDescending { it.time }
+    fun all(): List<Keep> = rows().sortedByDescending { it.time }
 
     fun unread(): List<Keep> = all().filter { !it.read }
 
-    fun demoCount(): Int = load().count { Demo.isSeed(it.id) }
+    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) }
 
     fun reseed(): Int {
-        val list = load()
-        val have = list.map { it.id }.toSet()
         var n = 0
-        seedRows().forEach { row -> if (row.id !in have) { list.add(row); n++ } }
-        if (n > 0) persist(list)
+        edit { list ->
+            val have = list.map { it.id }.toSet()
+            seedRows().forEach { row ->
+                if (row.id !in have) {
+                    list.add(row)
+                    n++
+                }
+            }
+            n > 0
+        }
         return n
     }
 
     fun clearDemo(): Int {
-        val list = load()
-        val before = list.size
-        list.removeAll { Demo.isSeed(it.id) }
-        val n = before - list.size
-        if (n > 0) persist(list)
+        var n = 0
+        edit { list ->
+            val before = list.size
+            list.removeAll { Demo.isSeed(it.id) }
+            n = before - list.size
+            n > 0
+        }
         return n
     }
 
     fun add(title: String, from: String) {
         val t = title.trim()
         if (t.isEmpty()) return
-        val list = load()
-        list.add(Keep("k-" + System.currentTimeMillis().toString(36), t, from.ifBlank { "手动" }, false, System.currentTimeMillis()))
-        persist(list)
+        edit { list ->
+            list.add(
+                Keep(
+                    "k-" + System.currentTimeMillis().toString(36), t,
+                    from.ifBlank { "手动" }, false, System.currentTimeMillis()
+                )
+            )
+            true
+        }
     }
 
     fun markRead(id: String) {
-        val list = load()
-        list.firstOrNull { it.id == id }?.let {
-            val i = list.indexOf(it)
-            list[i] = it.copy(read = true)
-            persist(list)
+        edit { list ->
+            val i = list.indexOfFirst { it.id == id }
+            if (i < 0) {
+                false
+            } else {
+                list[i] = list[i].copy(read = true)
+                true
+            }
         }
     }
 
     fun remove(id: String) {
-        val list = load()
-        list.removeAll { it.id == id }
-        persist(list)
+        edit { list -> list.removeAll { it.id == id } }
     }
 
     /** 抽一篇没读的；全都读完了就抽最早的一篇回来 */
@@ -146,16 +130,20 @@ class KeepStore(ctx: Context) {
     }
 }
 
-/** 反直觉里的收藏，单独存，怕和待读混 */
+/** 反直觉里的收藏，单独存，怕和待读混。入口已砍，这份数据只留不删 */
 class FactFavStore(ctx: Context) {
-    private val file = File(ctx.filesDir, "factfav.json")
+    private val file = File(ctx.applicationContext.filesDir, "factfav.json")
 
     fun ids(): Set<String> {
-        if (!file.exists()) return emptySet()
-        return runCatching {
-            val arr = JSONArray(file.readText())
-            (0 until arr.length()).map { arr.getString(it) }.toSet()
-        }.getOrDefault(emptySet())
+        val text = JsonFiles.read(file) ?: return emptySet()
+        val arr = runCatching { JSONArray(text) }.getOrNull()
+        if (arr == null) {
+            JsonFiles.keepBroken(file)
+            return emptySet()
+        }
+        return (0 until arr.length()).mapNotNull {
+            runCatching { arr.getString(it) }.getOrNull()
+        }.toSet()
     }
 
     fun toggle(id: String): Boolean {
@@ -167,7 +155,7 @@ class FactFavStore(ctx: Context) {
         }
         val arr = JSONArray()
         cur.forEach { arr.put(it) }
-        runCatching { file.writeText(arr.toString()) }
+        if (JsonFiles.write(file, arr.toString())) DataSignals.changed()
         return nowOn
     }
 }

@@ -714,8 +714,8 @@ class ShakeService : Service(), SensorEventListener {
             setOnClickListener {
                 val text = input.text.toString().trim()
                 if (text.isNotEmpty()) {
-                    // 和速记页写的是同一个文件，不另起一套数据
-                    Store(applicationContext).add(text, Tags.all.first())
+                    // 和速记页写的是同一个文件、同一份内存；写完会通知主界面刷新
+                    Store.get(applicationContext).add(text, Tags.all.first())
                     Toast.makeText(this@ShakeService, "存进砚台速记了", Toast.LENGTH_SHORT).show()
                 }
                 dismissOverlay()

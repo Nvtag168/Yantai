@@ -1,9 +1,7 @@
 package com.ren.yantai
 
 import android.content.Context
-import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 /** 一次抽签：抽到的两个词 + 有没有写成 */
 data class DrawRecord(
@@ -16,17 +14,18 @@ data class DrawRecord(
 )
 
 /** 抽签记录：抽了没写的也留着，写没写一眼看得出 */
-class DrawStore(ctx: Context) {
-    private val file = File(ctx.filesDir, "draws.json")
-    private var cache: MutableList<DrawRecord>? = null
+class DrawStore(ctx: Context) : JsonListStore<DrawRecord>(ctx, "draws.json") {
 
-    init {
-        if (!file.exists()) {
-            val list = seedRows().toMutableList()
-            cache = list
-            persist(list)
-        }
-    }
+    override fun encode(v: DrawRecord): JSONObject = JSONObject()
+        .put("id", v.id).put("a", v.a).put("b", v.b)
+        .put("lines", v.lines).put("time", v.time).put("written", v.written)
+
+    override fun decode(o: JSONObject): DrawRecord = DrawRecord(
+        o.optString("id"), o.optString("a"), o.optString("b"),
+        o.optInt("lines"), o.optLong("time"), o.optBoolean("written")
+    )
+
+    protected override fun seed(): List<DrawRecord> = seedRows()
 
     private fun seedRows(): List<DrawRecord> {
         val now = System.currentTimeMillis()
@@ -36,85 +35,64 @@ class DrawStore(ctx: Context) {
         )
     }
 
-    private fun load(): MutableList<DrawRecord> {
-        cache?.let { return it }
-        val list = mutableListOf<DrawRecord>()
-        if (file.exists()) runCatching {
-            val arr = JSONArray(file.readText())
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                list.add(
-                    DrawRecord(
-                        o.optString("id"), o.optString("a"), o.optString("b"),
-                        o.optInt("lines"), o.optLong("time"), o.optBoolean("written")
-                    )
-                )
-            }
-        }
-        cache = list
-        return list
-    }
-
-    private fun persist(list: List<DrawRecord>) {
-        val arr = JSONArray()
-        list.forEach {
-            arr.put(
-                JSONObject().put("id", it.id).put("a", it.a).put("b", it.b)
-                    .put("lines", it.lines).put("time", it.time).put("written", it.written)
-            )
-        }
-        runCatching { file.writeText(arr.toString()) }
-    }
-
-    fun all(): List<DrawRecord> = load().sortedByDescending { it.time }
+    fun all(): List<DrawRecord> = rows().sortedByDescending { it.time }
 
     fun todayCount(): Int {
         val now = java.util.Calendar.getInstance()
-        return load().count {
+        return rows().count {
             val c = java.util.Calendar.getInstance().apply { timeInMillis = it.time }
             c.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR) &&
                 c.get(java.util.Calendar.DAY_OF_YEAR) == now.get(java.util.Calendar.DAY_OF_YEAR)
         }
     }
 
-    fun demoCount(): Int = load().count { Demo.isSeed(it.id) }
+    fun demoCount(): Int = rows().count { Demo.isSeed(it.id) }
 
     fun reseed(): Int {
-        val list = load()
-        val have = list.map { it.id }.toSet()
         var n = 0
-        seedRows().forEach { row -> if (row.id !in have) { list.add(row); n++ } }
-        if (n > 0) persist(list)
+        edit { list ->
+            val have = list.map { it.id }.toSet()
+            seedRows().forEach { row ->
+                if (row.id !in have) {
+                    list.add(row)
+                    n++
+                }
+            }
+            n > 0
+        }
         return n
     }
 
     fun clearDemo(): Int {
-        val list = load()
-        val before = list.size
-        list.removeAll { Demo.isSeed(it.id) }
-        val n = before - list.size
-        if (n > 0) persist(list)
+        var n = 0
+        edit { list ->
+            val before = list.size
+            list.removeAll { Demo.isSeed(it.id) }
+            n = before - list.size
+            n > 0
+        }
         return n
     }
 
     fun add(a: String, b: String) {
-        val list = load()
-        list.add(DrawRecord("r-" + System.currentTimeMillis().toString(36), a, b, 0, System.currentTimeMillis(), false))
-        persist(list)
+        edit { list ->
+            list.add(DrawRecord("r-" + System.currentTimeMillis().toString(36), a, b, 0, System.currentTimeMillis(), false))
+            true
+        }
     }
 
     /** 写成了：把这组词标成已写，记下写了几行 */
     fun markWritten(a: String, b: String, lines: Int) {
-        val list = load()
-        val i = list.indexOfFirst { it.a == a && it.b == b && !it.written }
-        if (i >= 0) {
-            list[i] = list[i].copy(written = true, lines = lines)
-            persist(list)
-        } else {
-            list.add(
-                DrawRecord("r-" + System.currentTimeMillis().toString(36), a, b, lines, System.currentTimeMillis(), true)
-            )
-            persist(list)
+        edit { list ->
+            val i = list.indexOfFirst { it.a == a && it.b == b && !it.written }
+            if (i >= 0) {
+                list[i] = list[i].copy(written = true, lines = lines)
+            } else {
+                list.add(
+                    DrawRecord("r-" + System.currentTimeMillis().toString(36), a, b, lines, System.currentTimeMillis(), true)
+                )
+            }
+            true
         }
     }
 }
