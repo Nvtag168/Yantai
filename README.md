@@ -1,8 +1,10 @@
-# 砚台
+# 砚台 · 写作
+
+> 先把半句话记下来。
+
+从通知栏打开速记，留住刚想到的一句话。等它长成一篇稿子，再听一遍朗读，找出过长的句子和反复出现的词。
 
 v1.4.9.0 · versionCode 195 · `com.ren.yantai` · Android 8.0 及以上
-
-砚台是一款从收集灵感到修改稿件的 Android 写作工具。
 
 ## 日常使用
 
@@ -31,3 +33,7 @@ v1.4.9.0 · versionCode 195 · `com.ren.yantai` · Android 8.0 及以上
 Windows 可用 `./gradlew.bat`。Debug 使用开发机调试签名。Release 默认生成未签名 APK。Windows 发布脚本 `./build.ps1` 使用 Build Tools 36.0.0，需配置 ANDROID_HOME 和指向仓库外目录的 ANDROID_SIGNING_DIR。脚本读取 `yantai.p12`（别名 release）和 `yantai.pass`，签名、验签后将 APK 和 SHA-256 校验值写入 release 目录。
 
 本版起使用独立发布签名，无法直接覆盖旧签名版。卸载会清除本地数据。后续更新请使用同一发布签名。
+
+---
+
+灰风停的 Android 工具箱　[白驹](https://github.com/Nvtag168/Baiju) · **砚台** · [攻玉](https://github.com/Nvtag168/Gongyu) · [起居](https://github.com/Nvtag168/Qiju) · [度衡](https://github.com/Nvtag168/Duheng)
