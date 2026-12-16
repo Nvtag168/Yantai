@@ -37,6 +37,7 @@ class QuickNoteTile : TileService() {
         if (isLocked) unlockAndRun { openNotePage() } else openNotePage()
     }
 
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     private fun openNotePage() {
         val page = Intent(this, QuickNoteActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
@@ -49,6 +50,7 @@ class QuickNoteTile : TileService() {
                     )
                 )
             } else {
+                // Android 13 及以下没有 PendingIntent 重载。
                 @Suppress("DEPRECATION")
                 startActivityAndCollapse(page)
             }

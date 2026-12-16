@@ -459,7 +459,7 @@ fun Switch(on: Boolean, onToggle: () -> Unit) {
             .clip(RoundedCornerShape(14.dp))
             .background(if (on) T.ac else Color(0xFFE2DCCE))
             .clickable(
-                interactionSource = MutableInteractionSource(),
+                interactionSource = androidx.compose.runtime.remember { MutableInteractionSource() },
                 indication = null
             ) { onToggle() },
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart

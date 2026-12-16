@@ -2,6 +2,7 @@
 param([string]$SigningDir = $env:ANDROID_SIGNING_DIR, [switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
 if (!$SigningDir) { throw 'Set ANDROID_SIGNING_DIR to the private signing directory.' }
+$env:ANDROID_SIGNING_DIR = $SigningDir
 $key = Join-Path $SigningDir 'yantai.p12'
 $pass = Join-Path $SigningDir 'yantai.pass'
 if (!(Test-Path $key) -or !(Test-Path $pass)) { throw 'Missing local signing files.' }
@@ -14,6 +15,7 @@ try {
         if ($LASTEXITCODE) { throw 'Release build failed' }
     }
     $apk = 'app\build\outputs\apk\release\app-release-unsigned.apk'
+    $env:ANDROID_HOME = $sdk
     $ver = (Select-String 'app\build.gradle.kts' -Pattern 'versionName\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
     New-Item -ItemType Directory -Force -Path release | Out-Null
     $dest = "release\yantai-$ver.apk"
