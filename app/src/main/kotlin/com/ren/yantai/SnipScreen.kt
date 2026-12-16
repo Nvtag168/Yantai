@@ -36,7 +36,7 @@ fun SnipScreen(
     shakeSignal: Int,
     onChanged: () -> Unit,
     onDeleted: (UndoOffer) -> Unit,
-    onSavePoem: (String, String, String) -> Unit
+    onSavePoem: (String, String, String) -> Boolean
 ) {
     val ctx = LocalContext.current
     var source by remember { mutableStateOf(WordPool.source(ctx)) }
@@ -215,7 +215,7 @@ fun SnipScreen(
                 Spacer(Modifier.height(12.dp))
                 GhostButton("存进停车场", enabled = poem.isNotBlank()) {
                     val lines = poem.trim().lines().size
-                    onSavePoem(pair.first, pair.second, poem.trim())
+                    if (!onSavePoem(pair.first, pair.second, poem.trim())) return@GhostButton
                     draws.markWritten(pair.first, pair.second, lines)
                     poem = ""
                     onChanged()
@@ -252,7 +252,7 @@ fun SnipScreen(
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f)) {
                         GhostButton("存下", enabled = draft.isNotBlank()) {
-                            store.add(draft, tag)
+                            if (!store.add(draft, tag)) return@GhostButton
                             draft = ""
                             adding = false
                             onChanged()

@@ -49,7 +49,7 @@ private fun QuickNotePage(onClose: () -> Unit) {
         val t = text.trim()
         if (t.isEmpty()) return
         // 和速记页写的是同一个文件、同一份内存；写完会通知主界面刷新
-        Store.get(appCtx).add(t, Tags.all.first())
+        if (!Store.get(appCtx).add(t, Tags.all.first())) return
         Toast.makeText(appCtx, "存进砚台速记了", Toast.LENGTH_SHORT).show()
         onClose()
     }

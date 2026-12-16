@@ -34,8 +34,8 @@ class Store private constructor(ctx: Context) : JsonListStore<Snip>(ctx, "snips.
         .put("deletedAt", v.deletedAt)
 
     override fun decode(o: JSONObject): Snip = Snip(
-        id = o.optString("id"),
-        text = o.optString("text"),
+        id = o.getString("id").also { require(it.isNotBlank()) },
+        text = o.getString("text"),
         tag = o.optString("tag", Tags.all.first()),
         time = o.optLong("time"),
         deletedAt = o.optLong("deletedAt")
@@ -62,10 +62,10 @@ class Store private constructor(ctx: Context) : JsonListStore<Snip>(ctx, "snips.
     /** 没删的那些碎片，新的在前 */
     fun all(): List<Snip> = rows().filter { it.deletedAt == 0L }.sortedByDescending { it.time }
 
-    fun add(text: String, tag: String) {
+    fun add(text: String, tag: String): Boolean {
         val t = text.trim()
-        if (t.isEmpty()) return
-        edit { list ->
+        if (t.isEmpty()) return false
+        return edit { list ->
             list.add(
                 Snip(
                     id = "s-" + System.currentTimeMillis().toString(36),

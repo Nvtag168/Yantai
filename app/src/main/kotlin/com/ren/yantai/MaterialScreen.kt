@@ -128,7 +128,7 @@ fun MaterialScreen(
                     Box(Modifier.weight(1f)) {
                         GhostButton(if (collageSaved) "已存进速记" else "把这一组存进速记") {
                             if (!collageSaved) {
-                                store.add(collage.joinToString("\n") { it.text }, "句子")
+                                if (!store.add(collage.joinToString("\n") { it.text }, "句子")) return@GhostButton
                                 collageSaved = true
                                 onChanged()
                             }

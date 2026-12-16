@@ -12,10 +12,9 @@ android {
         applicationId = "com.ren.yantai"
         minSdk = 26
         targetSdk = 36
-        versionCode = 194
-        versionName = "v1.4.8.0"
+        versionCode = 195
+        versionName = "v1.4.9.0"
     }
-
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -27,17 +26,14 @@ android {
     }
 
     buildTypes {
-        debug {
-
-        }
         release {
             isMinifyEnabled = false
-
         }
     }
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")

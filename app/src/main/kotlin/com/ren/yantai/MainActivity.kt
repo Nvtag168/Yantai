@@ -167,7 +167,6 @@ fun YantaiApp() {
                 0 -> key("snip") {
                     SnipScreen(store, lines, draws, version, shakeSignal, { version++ }, offerUndo) { a, b, poem ->
                         store.add("【$a/$b】$poem", "句子")
-                        version++
                     }
                 }
                 1 -> key("material") {

@@ -1,23 +1,26 @@
-# 打包：编译 debug APK，按版本号复制到 release\
-# 用法：在 D:\AndroidDev\write 下执行 .\build.ps1
+# Build an unsigned release and sign it using files outside the repository.
+param([string]$SigningDir = $env:ANDROID_SIGNING_DIR, [switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
-
-$env:JAVA_HOME = 'D:\AndroidDev\jdk\jdk-17.0.21.1+2'
-Set-Location $PSScriptRoot
-
-Write-Host 'Building...'
-& .\gradlew.bat :app:assembleDebug --offline
-if ($LASTEXITCODE -ne 0) {
-    Write-Host 'BUILD FAILED'
-    exit 1
-}
-
-$line = Select-String -Path 'app\build.gradle.kts' -Pattern 'versionName\s*=\s*"([^"]+)"' | Select-Object -First 1
-$ver = $line.Matches[0].Groups[1].Value
-
-New-Item -ItemType Directory -Force -Path 'release' | Out-Null
-$dest = Join-Path 'release' "砚台-$ver.apk"
-Copy-Item 'app\build\outputs\apk\debug\app-debug.apk' $dest -Force
-
-$size = [math]::Round((Get-Item $dest).Length / 1MB, 1)
-Write-Host "OK -> $dest ($size MB)"
+if (!$SigningDir) { throw 'Set ANDROID_SIGNING_DIR to the private signing directory.' }
+$key = Join-Path $SigningDir 'yantai.p12'
+$pass = Join-Path $SigningDir 'yantai.pass'
+if (!(Test-Path $key) -or !(Test-Path $pass)) { throw 'Missing local signing files.' }
+$sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
+$signer = Join-Path $sdk 'build-tools\36.0.0\apksigner.bat'
+Push-Location $PSScriptRoot
+try {
+    if (!$SkipBuild) {
+        & .\gradlew.bat :app:assembleRelease
+        if ($LASTEXITCODE) { throw 'Release build failed' }
+    }
+    $apk = 'app\build\outputs\apk\release\app-release-unsigned.apk'
+    $ver = (Select-String 'app\build.gradle.kts' -Pattern 'versionName\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+    New-Item -ItemType Directory -Force -Path release | Out-Null
+    $dest = "release\yantai-$ver.apk"
+    & $signer sign --ks $key --ks-key-alias release --ks-pass "file:$pass" --out $dest $apk
+    if ($LASTEXITCODE) { throw 'Signing failed' }
+    & $signer verify --verbose --print-certs $dest
+    if ($LASTEXITCODE) { throw 'Verification failed' }
+    (Get-FileHash $dest -Algorithm SHA256).Hash | Set-Content "$dest.sha256" -Encoding ascii
+    Write-Host $dest
+} finally { Pop-Location }

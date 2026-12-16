@@ -34,7 +34,7 @@ object DataSignals {
 /**
  * 一个 json 文件怎么落盘，所有 store 共用这一份。
  *
- * 写：先写 xxx.json.tmp、fsync，再 rename 顶掉正式文件。
+ * 写：先写 xxx.json.tmp、fsync，再原子替换正式文件。
  * 写到一半被杀或断电，正式文件还是上一份完整的，不会剩下半截 json。
  */
 internal object JsonFiles {
@@ -52,14 +52,10 @@ internal object JsonFiles {
             out.flush()
             out.fd.sync()
         }
-        if (!tmp.renameTo(file)) {
-            // 个别机型 rename 到已存在的文件会失败，退回「删掉旧的再 rename」
-            file.delete()
-            if (!tmp.renameTo(file)) {
-                tmp.copyTo(file, overwrite = true)
-                tmp.delete()
-            }
-        }
+        // 替换失败时保留原件，禁止先删除再复制。
+        java.nio.file.Files.move(tmp.toPath(), file.toPath(),
+            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         true
     }.getOrDefault(false)
 
@@ -93,6 +89,7 @@ abstract class JsonListStore<T>(ctx: Context, name: String) {
     private var cache: MutableList<T>? = null
     /** 上一次读盘读通了没有：决定这次写之前要不要留 .bak */
     private var healthy = true
+    private val app = ctx.applicationContext
 
     protected abstract fun encode(v: T): JSONObject
 
@@ -108,12 +105,15 @@ abstract class JsonListStore<T>(ctx: Context, name: String) {
      * 改数据：先重读磁盘再改，改完原子写回。
      * [block] 返回 true 才算真改了，才落盘。
      */
-    protected fun edit(block: (MutableList<T>) -> Boolean) {
-        synchronized(lock) {
-            val list = readFromDisk()
-            if (!block(list)) return
-            writeToDisk(list, notify = true)
+    protected fun edit(block: (MutableList<T>) -> Boolean): Boolean = synchronized(lock) {
+        val original = readFromDisk()
+        val ok = commitEdit(original, healthy, block) { writeToDisk(it, notify = true) }
+        if (!ok) {
+            Handler(Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(app, "未保存，请检查存储空间和数据文件后重试", android.widget.Toast.LENGTH_LONG).show()
+            }
         }
+        ok
     }
 
     /** 丢掉内存缓存，下次读时重新读文件 */
@@ -121,6 +121,7 @@ abstract class JsonListStore<T>(ctx: Context, name: String) {
 
     private fun readFromDisk(): MutableList<T> {
         if (!file.exists()) {
+            healthy = true
             val first = seed().toMutableList()
             cache = first
             if (first.isNotEmpty()) writeToDisk(first, notify = false)
@@ -136,20 +137,34 @@ abstract class JsonListStore<T>(ctx: Context, name: String) {
         healthy = true
         val list = mutableListOf<T>()
         for (i in 0 until arr.length()) {
-            // 单条坏了只丢这一条，不再连累后面所有条目
-            runCatching { list.add(decode(arr.getJSONObject(i))) }
+            // 仍可展示可读记录，但不允许以残缺列表覆盖原件。
+            runCatching { list.add(decode(arr.getJSONObject(i))) }.onFailure { healthy = false }
         }
         cache = list
         return list
     }
 
-    private fun writeToDisk(list: MutableList<T>, notify: Boolean) {
+    private fun writeToDisk(list: MutableList<T>, notify: Boolean): Boolean {
         val arr = JSONArray()
         list.forEach { arr.put(encode(it)) }
         if (healthy) JsonFiles.backup(file)
         val ok = JsonFiles.write(file, arr.toString())
-        if (ok) healthy = true
+        if (!ok) return false
+        healthy = true
         cache = list
-        if (ok && notify) DataSignals.changed()
+        if (notify) DataSignals.changed()
+        return true
     }
+}
+
+internal fun <T> commitEdit(
+    original: List<T>,
+    readable: Boolean,
+    change: (MutableList<T>) -> Boolean,
+    persist: (MutableList<T>) -> Boolean
+): Boolean {
+    if (!readable) return false
+    val candidate = original.toMutableList()
+    if (!change(candidate)) return true
+    return persist(candidate)
 }

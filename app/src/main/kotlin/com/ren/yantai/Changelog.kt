@@ -4,7 +4,7 @@ package com.ren.yantai
  * 更新日志：每发一版，在最前面加一条。写人话，不写实现。
  */
 
-const val CURRENT_VERSION = "v1.4.8.0"
+const val CURRENT_VERSION = "v1.4.9.0"
 
 data class Release(
     val version: String,
@@ -13,6 +13,10 @@ data class Release(
 )
 
 val RELEASES: List<Release> = listOf(
+    Release("v1.4.9.0", "12-16", listOf(
+        "文件读取异常时停止覆盖。速记保存失败会保留输入，方便重试。",
+        "本版启用独立发布签名。后续更新请使用相同签名的安装包。"
+    )),
     Release(
         "v1.4.8.0", "12-15", listOf(
             "五页各只留一张墨卡当视觉落点：速记是抽词那张、素材是句子库那张、打磨是稿子概况、引文是正在引用的那条、我的是大数那张；同页不再有第二处深色块",
